@@ -1,0 +1,17 @@
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+
+*.ply binary
+*.splat binary
+*.ksplat binary
+*.spz binary
+*.obj binary
+*.fbx binary
+*.glb binary
+*.gltf binary

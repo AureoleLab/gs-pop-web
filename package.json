@@ -1,0 +1,35 @@
+{
+  "name": "gs-pop-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc -b && vite build",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@sparkjsdev/spark": "^2.1.0",
+    "@vitejs/plugin-react": "^5.1.1",
+    "@xyflow/react": "^12.11.0",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "three": "^0.181.2",
+    "vite": "^7.2.7",
+    "zustand": "^5.0.9"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.1",
+    "@types/node": "^24.10.2",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@types/three": "^0.181.0",
+    "jsdom": "^28.0.0",
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.15"
+  },
+  "packageManager": "pnpm@10.26.0"
+}
