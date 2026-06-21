@@ -56,6 +56,16 @@ import {
   type MessageKey,
 } from '@/app/i18n/locales';
 import {
+  labelForGraphPreset,
+  labelForNodeParam,
+  labelForNodeType,
+  labelForOption,
+  labelForSceneObject,
+  labelForSceneObjectType,
+  labelForScenePresetType,
+  uiLabel,
+} from '@/app/i18n/labels';
+import {
   DEFAULT_UI_BACKGROUND,
   createDefaultUiPreferences,
   loadUiPreferences,
@@ -1114,6 +1124,7 @@ export function EditorShell() {
           <span>{t('language')}</span>
           <select
             aria-label={t('language')}
+            data-testid="locale-select"
             value={locale}
             onChange={(event) => updateLocale(event.currentTarget.value as Locale)}
           >
@@ -1185,15 +1196,15 @@ export function EditorShell() {
                       }}
                       onClick={(event) => event.stopPropagation()}
                     />
-                    <span>{object.name}</span>
-                    <small>{object.type}</small>
+                    <span>{labelForSceneObject(locale, object)}</span>
+                    <small>{labelForSceneObjectType(locale, object.type)}</small>
                   </button>
                 ))}
               </div>
               <dl className="asset-status">
                 <div>
                   <dt>{t('active')}</dt>
-                  <dd>{selectedSceneObject?.name ?? t('none')}</dd>
+                  <dd>{selectedSceneObject ? labelForSceneObject(locale, selectedSceneObject) : t('none')}</dd>
                 </div>
               </dl>
             </div>
@@ -1219,7 +1230,7 @@ export function EditorShell() {
               </span>
             </header>
             <div className="panel-body node-graph-panel-body">
-              <NodeGraphEditor />
+              <NodeGraphEditor locale={locale} />
             </div>
           </section>
         </aside>
@@ -1258,11 +1269,9 @@ export function EditorShell() {
             <div className="viewport-label">{t('placeholderViewport')}</div>
             <div className="viewport-shortcuts" data-testid="viewport-shortcut-hints">
               <span data-testid="gizmo-mode-readout">
-                Gizmo: {viewportEditor.transformMode}
+                {uiLabel(locale, 'gizmo')}: {labelForOption(locale, viewportEditor.transformMode)}
               </span>
-              <span>
-                Shift+P Position / Shift+R Rotate / Shift+S Scale / Shift+F Force Field / Esc Close Gizmo
-              </span>
+              <span>{uiLabel(locale, 'viewportShortcutHint')}</span>
             </div>
           </div>
         </main>
@@ -1295,11 +1304,11 @@ export function EditorShell() {
             <dl className="asset-status">
               <div>
                 <dt>{t('selectedObject')}</dt>
-                <dd>{selectedSceneObject?.type ?? t('none')}</dd>
+                <dd>{selectedSceneObject ? labelForSceneObjectType(locale, selectedSceneObject.type) : t('none')}</dd>
               </div>
               <div>
                 <dt>{t('gizmoMode')}</dt>
-                <dd data-testid="inspector-gizmo-mode">{viewportEditor.transformMode}</dd>
+                <dd data-testid="inspector-gizmo-mode">{labelForOption(locale, viewportEditor.transformMode)}</dd>
               </div>
               <div>
                 <dt>{t('forceFieldHelper')}</dt>
@@ -1308,13 +1317,13 @@ export function EditorShell() {
             </dl>
             <div className="toolbar-buttons">
               <button type="button" onClick={() => toggleTransformMode('translate')} data-testid="gizmo-translate-button">
-                Position
+                {t('position')}
               </button>
               <button type="button" onClick={() => toggleTransformMode('rotate')} data-testid="gizmo-rotate-button">
-                Rotate
+                {t('rotation')}
               </button>
               <button type="button" onClick={() => toggleTransformMode('scale')} data-testid="gizmo-scale-button">
-                Scale
+                {t('scale')}
               </button>
               <button type="button" onClick={() => setTransformMode('none')} data-testid="gizmo-close-button">
                 Esc
@@ -1327,7 +1336,7 @@ export function EditorShell() {
                 onChange={(event) => setForceHelperVisible(event.currentTarget.checked)}
                 data-testid="force-helper-toggle"
               />
-              <span>Shift+F Force Field Helper</span>
+              <span>{uiLabel(locale, 'forceFieldShortcut')}</span>
             </label>
           </section>
           <section className="viewer-controls" data-testid="force-field-controls">
@@ -1339,10 +1348,10 @@ export function EditorShell() {
                 onChange={(event) => setForceFieldType(event.currentTarget.value as ForceFieldType)}
                 data-testid="force-field-type"
               >
-                <option value="wind">wind</option>
-                <option value="vortex">vortex</option>
-                <option value="turbulence">turbulence</option>
-                <option value="generic">generic</option>
+                <option value="wind">{labelForOption(locale, 'wind')}</option>
+                <option value="vortex">{labelForOption(locale, 'vortex')}</option>
+                <option value="turbulence">{labelForOption(locale, 'turbulence')}</option>
+                <option value="generic">{labelForOption(locale, 'generic')}</option>
               </select>
             </label>
             {renderForceFieldVec3Inputs(t('position'), 'position', viewportEditor.forceField.position, 0.05)}
@@ -1377,7 +1386,7 @@ export function EditorShell() {
               }}
               data-testid="select-force-field-button"
             >
-              Select Force Field
+              {uiLabel(locale, 'selectForceField')}
             </button>
           </section>
           <section className="viewer-controls" data-testid="selected-node-params">
@@ -1391,7 +1400,7 @@ export function EditorShell() {
                   </div>
                   <div>
                     <dt>{t('type')}</dt>
-                    <dd>{selectedGraphNode.type}</dd>
+                    <dd>{labelForNodeType(locale, selectedGraphNode.type)}</dd>
                   </div>
                 </dl>
                 {selectedNodeDefinition.params.length > 0 ? (
@@ -1406,7 +1415,7 @@ export function EditorShell() {
                             checked={Boolean(value)}
                             onChange={(event) => handleParamChange(param.name, event.currentTarget.checked)}
                           />
-                          <span>{param.name}</span>
+                          <span>{labelForNodeParam(locale, param.name)}</span>
                         </label>
                       );
                     }
@@ -1414,14 +1423,14 @@ export function EditorShell() {
                     if (param.dataType === 'select') {
                       return (
                         <label className="quality-row" key={param.name}>
-                          <span>{param.name}</span>
+                          <span>{labelForNodeParam(locale, param.name)}</span>
                           <select
                             value={String(value ?? '')}
                             onChange={(event) => handleParamChange(param.name, event.currentTarget.value)}
                           >
                             {(param.options ?? []).map((option) => (
                               <option value={option} key={option}>
-                                {option}
+                                {labelForOption(locale, option)}
                               </option>
                             ))}
                           </select>
@@ -1431,7 +1440,7 @@ export function EditorShell() {
 
                     return (
                       <label className="quality-row" key={param.name}>
-                        <span>{param.name}</span>
+                        <span>{labelForNodeParam(locale, param.name)}</span>
                         <input
                           type={param.dataType === 'number' ? 'number' : 'text'}
                           min={param.min}
@@ -1484,10 +1493,10 @@ export function EditorShell() {
               value={activeRenderMode}
               onChange={(event) => setActiveRenderMode(event.currentTarget.value as typeof activeRenderMode)}
             >
-              <option value="gaussian">Gaussian</option>
-              <option value="particle">Particle</option>
-              <option value="debug">Debug</option>
-              <option value="hybrid">Hybrid</option>
+              <option value="gaussian">{labelForOption(locale, 'gaussian')}</option>
+              <option value="particle">{labelForOption(locale, 'particle')}</option>
+              <option value="debug">{labelForOption(locale, 'debug')}</option>
+              <option value="hybrid">{labelForOption(locale, 'hybrid')}</option>
             </select>
           </label>
           <section className="viewer-controls" data-testid="navigation-controls">
@@ -1498,12 +1507,12 @@ export function EditorShell() {
                 value={navigation.mode}
                 onChange={(event) => setNavigation({ mode: event.currentTarget.value as typeof navigation.mode })}
               >
-                <option value="orbit">Orbit</option>
-                <option value="fly">Fly</option>
+                <option value="orbit">{labelForOption(locale, 'orbit')}</option>
+                <option value="fly">{labelForOption(locale, 'fly')}</option>
               </select>
             </label>
             <label className="quality-row">
-              <span>Move speed</span>
+              <span>{t('moveSpeed')}</span>
               <input
                 type="number"
                 min="0.1"
@@ -1514,7 +1523,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Look speed</span>
+              <span>{t('lookSpeed')}</span>
               <input
                 type="number"
                 min="0.0005"
@@ -1525,24 +1534,24 @@ export function EditorShell() {
               />
             </label>
             <button type="button" onClick={requestCameraReset}>
-              Reset camera
+              {t('resetCamera')}
             </button>
-            <p className="file-hint">Fly: WASD, QE, Shift, right-drag or double-click PointerLock.</p>
+            <p className="file-hint">{t('flyHint')}</p>
           </section>
           <section className="viewer-controls" data-testid="splat-viewer-controls">
-            <h2>3DGS Viewer</h2>
+            <h2>{t('viewer3dgs')}</h2>
             <dl className="asset-status">
               <div>
-                <dt>Asset</dt>
-                <dd>{currentSplatAsset?.name ?? 'none'}</dd>
+                <dt>{t('asset')}</dt>
+                <dd>{currentSplatAsset?.name ?? t('none')}</dd>
               </div>
               <div>
-                <dt>Status</dt>
-                <dd>{currentSplatAsset?.status ?? 'idle'}</dd>
+                <dt>{t('statusLabel')}</dt>
+                <dd>{labelForOption(locale, currentSplatAsset?.status ?? 'idle')}</dd>
               </div>
               <div>
-                <dt>Splats</dt>
-                <dd>{currentSplatCount ?? 'unknown'}</dd>
+                <dt>{t('splats')}</dt>
+                <dd>{currentSplatCount ?? labelForOption(locale, 'unknown')}</dd>
               </div>
             </dl>
             {currentSplatAsset?.error ? (
@@ -1551,47 +1560,47 @@ export function EditorShell() {
               </p>
             ) : null}
             <button type="button" onClick={() => setSplatAsset(createDemoSplatAsset())}>
-              Load Demo
+              {t('loadDemo')}
             </button>
             <button type="button" onClick={loadTestPly}>
-              Load Test PLY
+              {t('loadTestPly')}
             </button>
             <button type="button" onClick={runPlyParticleDemo}>
-              Run PLY Particle Demo
+              {t('runPlyDemo')}
             </button>
             <section className="inline-control-group" data-testid="gs-particle-transition">
-              <h3>GS ↔ Particle Conversion</h3>
+              <h3>{t('conversion')}</h3>
               <div className="button-row two-up">
                 <button type="button" onClick={convertToParticles}>
-                  Convert To Particles
+                  {t('convertToParticles')}
                 </button>
                 <button type="button" onClick={backToGs}>
-                  Back To GS
+                  {t('backToGs')}
                 </button>
               </div>
               <div className="button-row two-up">
                 <button type="button" onClick={gsScanToParticles}>
-                  GS Scan To Particles
+                  {t('gsScanToParticles')}
                 </button>
                 <button type="button" onClick={explodeToExaggeratedFlow}>
-                  Explode To Exaggerated Flow
+                  {t('explodeToFlow')}
                 </button>
               </div>
               <button type="button" onClick={backToNormalFlow}>
-                Back To Normal Flow
+                {t('backToNormalFlow')}
               </button>
               <dl className="asset-status">
                 <div>
-                  <dt>Mode</dt>
-                  <dd>{gsParticleTransition.mode}</dd>
+                  <dt>{t('renderMode')}</dt>
+                  <dd>{labelForOption(locale, gsParticleTransition.mode)}</dd>
                 </div>
                 <div>
-                  <dt>Progress</dt>
+                  <dt>{t('transitionProgress')}</dt>
                   <dd>{gsParticleTransition.progress.toFixed(2)}</dd>
                 </div>
               </dl>
               <label className="quality-row">
-                <span>Transition Duration</span>
+                <span>{t('transitionDuration')}</span>
                 <input
                   type="number"
                   min="0.1"
@@ -1604,7 +1613,7 @@ export function EditorShell() {
                 />
               </label>
               <label className="quality-row">
-                <span>Scan duration</span>
+                <span>{t('scanDuration')}</span>
                 <input
                   type="number"
                   min="0.1"
@@ -1615,7 +1624,7 @@ export function EditorShell() {
                 />
               </label>
               <label className="quality-row">
-                <span>Explode duration</span>
+                <span>{t('explodeDuration')}</span>
                 <input
                   type="number"
                   min="0.1"
@@ -1627,7 +1636,7 @@ export function EditorShell() {
               </label>
             </section>
             <label className="file-picker">
-              <span>Choose Splat</span>
+              <span>{t('chooseSplat')}</span>
               <input
                 data-testid="splat-file-input"
                 type="file"
@@ -1636,22 +1645,22 @@ export function EditorShell() {
               />
             </label>
             <p className="file-hint">
-              Supports {SPARK_SUPPORTED_EXTENSIONS.map((extension) => `.${extension}`).join(', ')}
+              {t('supportedFiles')}
             </p>
             <p className="file-hint">{demoStatus}</p>
             <label className="quality-row" data-testid="quality-preset-control">
-              <span>Quality preset</span>
+              <span>{t('quality')}</span>
               <select
                 value={viewerQuality.preset}
                 onChange={(event) => applyQualityPreset(event.currentTarget.value as typeof viewerQuality.preset)}
               >
-                <option value="low">low</option>
-                <option value="medium">medium</option>
-                <option value="high">high</option>
+                <option value="low">{labelForOption(locale, 'low')}</option>
+                <option value="medium">{labelForOption(locale, 'medium')}</option>
+                <option value="high">{labelForOption(locale, 'high')}</option>
               </select>
             </label>
             <label className="quality-row">
-              <span>Pixel ratio</span>
+              <span>{t('pixelRatio')}</span>
               <input
                 type="number"
                 min="0.5"
@@ -1662,7 +1671,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Render scale</span>
+              <span>{t('renderScale')}</span>
               <input
                 type="number"
                 min="0.25"
@@ -1678,7 +1687,7 @@ export function EditorShell() {
                 checked={viewerQuality.showGrid}
                 onChange={(event) => setViewerQuality({ showGrid: event.currentTarget.checked })}
               />
-              <span>Show grid</span>
+              <span>{t('showGrid')}</span>
             </label>
             <label className="check-row">
               <input
@@ -1686,57 +1695,57 @@ export function EditorShell() {
                 checked={viewerQuality.showPlaceholder}
                 onChange={(event) => setViewerQuality({ showPlaceholder: event.currentTarget.checked })}
               />
-              <span>Show placeholder</span>
+              <span>{t('showPlaceholder')}</span>
             </label>
           </section>
           <section className="viewer-controls" data-testid="particle-source-debug">
-            <h2>BaseSplat / Particle Source</h2>
+            <h2>{t('particleSource')}</h2>
             <dl className="asset-status">
               <div>
-                <dt>Source</dt>
-                <dd>{particleSource.sourceType}</dd>
+                <dt>{t('source')}</dt>
+                <dd>{labelForOption(locale, particleSource.sourceType)}</dd>
               </div>
               <div>
-                <dt>Parser</dt>
-                <dd>{particleSource.status}</dd>
+                <dt>{uiLabel(locale, 'parser')}</dt>
+                <dd>{labelForOption(locale, particleSource.status)}</dd>
               </div>
               <div>
-                <dt>Extractor</dt>
-                <dd>{sparkExtraction.supported ? 'supported' : 'unsupported'}</dd>
+                <dt>{uiLabel(locale, 'extractor')}</dt>
+                <dd>{labelForOption(locale, sparkExtraction.supported ? 'supported' : 'unsupported')}</dd>
               </div>
               <div>
-                <dt>BaseSplat count</dt>
-                <dd>{particleSource.splatCount ?? sparkExtraction.table?.count ?? 'none'}</dd>
+                <dt>{uiLabel(locale, 'baseSplatCount')}</dt>
+                <dd>{particleSource.splatCount ?? sparkExtraction.table?.count ?? t('none')}</dd>
               </div>
               <div>
-                <dt>Mapping</dt>
-                <dd>{particleSource.mappingMode ?? plannedMappingMode}</dd>
+                <dt>{t('mapping')}</dt>
+                <dd>{labelForOption(locale, particleSource.mappingMode ?? plannedMappingMode)}</dd>
               </div>
               <div>
-                <dt>Particles</dt>
+                <dt>{t('particles')}</dt>
                 <dd>{particleSource.particleCount || plannedParticleCount}</dd>
               </div>
               <div>
-                <dt>State texture</dt>
+                <dt>{uiLabel(locale, 'stateTexture')}</dt>
                 <dd>
                   {plannedTextureSize.width} x {plannedTextureSize.height}
                 </dd>
               </div>
               <div>
-                <dt>State memory</dt>
+                <dt>{uiLabel(locale, 'stateMemory')}</dt>
                 <dd>{plannedMemory}</dd>
               </div>
               <div>
-                <dt>Source bounds</dt>
-                <dd>{formatBounds(particleSource.sourceBounds)}</dd>
+                <dt>{t('sourceBounds')}</dt>
+                <dd>{formatBounds(particleSource.sourceBounds, locale)}</dd>
               </div>
               <div>
-                <dt>Particle bounds</dt>
-                <dd>{formatBounds(particleSource.particleBounds)}</dd>
+                <dt>{t('particleBounds')}</dt>
+                <dd>{formatBounds(particleSource.particleBounds, locale)}</dd>
               </div>
             </dl>
             <label className="quality-row">
-              <span>Particle Count / Max Particles</span>
+              <span>{t('maxParticles')}</span>
               <input
                 type="number"
                 min="1000"
@@ -1748,33 +1757,33 @@ export function EditorShell() {
             </label>
             <div className="button-row two-up">
               <button type="button" onClick={requestUseLoadedSplatAsParticles}>
-                Use loaded splat as particles
+                {t('useLoadedSplat')}
               </button>
               <button type="button" onClick={requestResetParticlesToProcedural}>
-                Reset to procedural
+                {t('resetProcedural')}
               </button>
             </div>
             <p className="file-hint">{particleSource.message}</p>
             <p className="file-hint">{sparkExtraction.reason}</p>
           </section>
           <section className="viewer-controls" data-testid="pop-lab">
-            <h2>POP Lab</h2>
+            <h2>{t('popLab')}</h2>
             <div className="button-row two-up">
               <button type="button" onClick={() => applyPopLabPreset('ringVortex')}>
-                Ring + Vortex
+                {t('ringVortex')}
               </button>
               <button type="button" onClick={() => applyPopLabPreset('gridWind')}>
-                Grid + Wind
+                {t('gridWind')}
               </button>
               <button type="button" onClick={() => applyPopLabPreset('sphereCurlRest')}>
-                Sphere + Curl Rest
+                {t('sphereCurlRest')}
               </button>
               <button type="button" onClick={() => applyPopLabPreset('boxMaxDisplacement')}>
-                Box + MaxDisplacement
+                {t('boxMaxDisplacement')}
               </button>
             </div>
             <label className="quality-row">
-              <span>Source Node</span>
+              <span>{uiLabel(locale, 'sourceNode')}</span>
               <select
                 value={popLab.sourceType}
                 onChange={(event) =>
@@ -1783,15 +1792,15 @@ export function EditorShell() {
                   })
                 }
               >
-                <option value="grid">Grid</option>
-                <option value="sphere">Sphere</option>
-                <option value="ring">Ring</option>
-                <option value="box">Box</option>
-                <option value="loadedSplat">LoadedSplat</option>
+                <option value="grid">{labelForOption(locale, 'grid')}</option>
+                <option value="sphere">{labelForOption(locale, 'sphere')}</option>
+                <option value="ring">{labelForOption(locale, 'ring')}</option>
+                <option value="box">{labelForOption(locale, 'box')}</option>
+                <option value="loadedSplat">{labelForOption(locale, 'loadedSplat')}</option>
               </select>
             </label>
             <label className="quality-row">
-              <span>POP Lab Particles</span>
+              <span>{uiLabel(locale, 'popLabParticles')}</span>
               <input
                 type="number"
                 min="1000"
@@ -1815,42 +1824,42 @@ export function EditorShell() {
                 requestApplyPopLab();
               }}
             >
-              Apply Source To Solver
+              {uiLabel(locale, 'applySourceToSolver')}
             </button>
             <dl className="asset-status">
               <div>
                 <dt>P0</dt>
-                <dd>initial position texture</dd>
+                <dd>{uiLabel(locale, 'initialPositionTexture')}</dd>
               </div>
               <div>
                 <dt>P / V</dt>
-                <dd>ping-pong GPU state</dd>
+                <dd>{uiLabel(locale, 'pingPongGpuState')}</dd>
               </div>
               <div>
-                <dt>Solver</dt>
+                <dt>{uiLabel(locale, 'solver')}</dt>
                 <dd>ModelBoundPopSolverPass</dd>
               </div>
             </dl>
           </section>
           <section className="viewer-controls" data-testid="gpu-simulation-debug">
-            <h2>GPU Simulation</h2>
+            <h2>{t('gpuSimulation')}</h2>
             <dl className="asset-status">
               <div>
-                <dt>Status</dt>
-                <dd>{gpuSimulation.isReady ? 'ready' : 'not ready'}</dd>
+                <dt>{t('statusLabel')}</dt>
+                <dd>{labelForOption(locale, gpuSimulation.isReady ? 'ready' : 'not ready')}</dd>
               </div>
               <div>
-                <dt>Particles</dt>
+                <dt>{t('particles')}</dt>
                 <dd>{gpuSimulation.particleCount}</dd>
               </div>
               <div>
-                <dt>Texture</dt>
+                <dt>{t('texture')}</dt>
                 <dd>
                   {gpuSimulation.textureWidth} x {gpuSimulation.textureHeight}
                 </dd>
               </div>
               <div>
-                <dt>Memory</dt>
+                <dt>{t('memory')}</dt>
                 <dd>{gpuSimulation.memoryEstimate}</dd>
               </div>
             </dl>
@@ -1861,29 +1870,29 @@ export function EditorShell() {
             ) : null}
             <div className="button-row">
               <button type="button" onClick={() => setGpuSimulationPlaying(!gpuSimulation.isPlaying)}>
-                {gpuSimulation.isPlaying ? 'Pause' : 'Play'}
+                {gpuSimulation.isPlaying ? t('pause') : t('play')}
               </button>
               <button type="button" onClick={requestGpuSimulationReset}>
-                Reset
+                {t('reset')}
               </button>
               <button type="button" onClick={requestGpuSimulationStep}>
-                Step
+                {t('step')}
               </button>
             </div>
             <label className="quality-row">
-              <span>Motion mode</span>
+              <span>{t('motionMode')}</span>
               <select
                 value={gpuSimulation.motionMode}
                 onChange={(event) =>
                   setGpuSimulationMotionMode(event.currentTarget.value as typeof gpuSimulation.motionMode)
                 }
               >
-                <option value="staticModel">Static model</option>
-                <option value="simulate">Simulate</option>
+                <option value="staticModel">{labelForOption(locale, 'staticModel')}</option>
+                <option value="simulate">{labelForOption(locale, 'simulate')}</option>
               </select>
             </label>
             <label className="quality-row">
-              <span>Gravity</span>
+              <span>{t('gravity')}</span>
               <input
                 type="number"
                 min="-2"
@@ -1896,7 +1905,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Attractor / radial</span>
+              <span>{t('radial')}</span>
               <input
                 type="number"
                 min="-4"
@@ -1909,7 +1918,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Drag</span>
+              <span>{t('drag')}</span>
               <input
                 type="number"
                 min="0"
@@ -1920,7 +1929,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Wind X</span>
+              <span>{t('windX')}</span>
               <input
                 type="number"
                 min="-4"
@@ -1935,7 +1944,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Wind Y</span>
+              <span>{t('windY')}</span>
               <input
                 type="number"
                 min="-4"
@@ -1950,7 +1959,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Wind Z</span>
+              <span>{t('windZ')}</span>
               <input
                 type="number"
                 min="-4"
@@ -1965,7 +1974,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Vortex Axis</span>
+              <span>{t('vortexAxis')}</span>
               <select
                 value={gpuSimulation.vortexAxis}
                 onChange={(event) =>
@@ -1978,7 +1987,7 @@ export function EditorShell() {
               </select>
             </label>
             <label className="quality-row">
-              <span>Vortex Force</span>
+              <span>{t('vortexStrength')}</span>
               <input
                 type="number"
                 min="-4"
@@ -1989,7 +1998,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>CurlNoise Force</span>
+              <span>{t('curlStrength')}</span>
               <input
                 type="number"
                 min="0"
@@ -2000,7 +2009,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Turbulence Force</span>
+              <span>{t('turbulenceStrength')}</span>
               <input
                 type="number"
                 min="0"
@@ -2011,7 +2020,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>RestSpring</span>
+              <span>{t('restSpring')}</span>
               <input
                 type="number"
                 min="0"
@@ -2022,7 +2031,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Damping Constraint</span>
+              <span>{t('damping')}</span>
               <input
                 type="number"
                 min="0"
@@ -2033,7 +2042,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>MaxDisplacement</span>
+              <span>{t('maxDisplacement')}</span>
               <input
                 type="number"
                 min="0"
@@ -2044,7 +2053,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Render Style</span>
+              <span>{t('renderStyle')}</span>
               <select
                 value={particleRenderSettings.renderStyle}
                 onChange={(event) =>
@@ -2053,12 +2062,12 @@ export function EditorShell() {
                   })
                 }
               >
-                <option value="point">Point</option>
-                <option value="gaussianEllipsoid">Gaussian Ellipsoid</option>
+                <option value="point">{labelForOption(locale, 'point')}</option>
+                <option value="gaussianEllipsoid">{labelForOption(locale, 'gaussianEllipsoid')}</option>
               </select>
             </label>
             <label className="quality-row">
-              <span>Particle Point Size</span>
+              <span>{t('particlePointSize')}</span>
               <input
                 type="number"
                 min="0"
@@ -2071,9 +2080,9 @@ export function EditorShell() {
               />
             </label>
             <section className="inline-control-group" data-testid="gaussian-ellipsoid-controls">
-              <h3>Gaussian Ellipsoid</h3>
+              <h3>{t('gaussianEllipsoid')}</h3>
               <label className="quality-row">
-                <span>Ellipsoid Size</span>
+                <span>{t('ellipsoidSize')}</span>
                 <input
                   type="number"
                   min="0"
@@ -2084,7 +2093,7 @@ export function EditorShell() {
                 />
               </label>
               <label className="quality-row">
-                <span>Splat Scale</span>
+                <span>{t('splatScale')}</span>
                 <input
                   type="number"
                   min="0"
@@ -2095,7 +2104,7 @@ export function EditorShell() {
                 />
               </label>
               <label className="quality-row">
-                <span>Max Opacity</span>
+                <span>{t('maxOpacity')}</span>
                 <input
                   type="number"
                   min="0"
@@ -2106,7 +2115,7 @@ export function EditorShell() {
                 />
               </label>
               <label className="quality-row">
-                <span>Min Radius</span>
+                <span>{t('minRadius')}</span>
                 <input
                   type="number"
                   min="0"
@@ -2117,7 +2126,7 @@ export function EditorShell() {
                 />
               </label>
               <label className="quality-row">
-                <span>Max Radius</span>
+                <span>{t('maxRadius')}</span>
                 <input
                   type="number"
                   min="0"
@@ -2128,7 +2137,7 @@ export function EditorShell() {
                 />
               </label>
               <label className="quality-row">
-                <span>Blur Softness</span>
+                <span>{t('blurSoftness')}</span>
                 <input
                   type="number"
                   min="0.001"
@@ -2144,7 +2153,7 @@ export function EditorShell() {
                 />
               </label>
               <label className="quality-row">
-                <span>Gaussian Falloff</span>
+                <span>{t('gaussianFalloff')}</span>
                 <input
                   type="number"
                   min="0.001"
@@ -2155,7 +2164,7 @@ export function EditorShell() {
                 />
               </label>
               <label className="quality-row">
-                <span>Alpha Cutoff</span>
+                <span>{t('alphaCutoff')}</span>
                 <input
                   type="number"
                   min="0"
@@ -2171,7 +2180,7 @@ export function EditorShell() {
                   checked={particleRenderSettings.useSourceOpacity}
                   onChange={(event) => setParticleRenderSettings({ useSourceOpacity: event.currentTarget.checked })}
                 />
-                <span>Use Source Opacity</span>
+                <span>{t('useSourceOpacity')}</span>
               </label>
               <label className="check-row">
                 <input
@@ -2179,14 +2188,14 @@ export function EditorShell() {
                   checked={particleRenderSettings.useSourceScale}
                   onChange={(event) => setParticleRenderSettings({ useSourceScale: event.currentTarget.checked })}
                 />
-                <span>Use Source Scale</span>
+                <span>{t('useSourceScale')}</span>
               </label>
             </section>
             <button type="button" onClick={applyVortexFlowLook}>
-              Apply Vortex Flow Look
+              {t('applyVortexLook')}
             </button>
             <label className="quality-row">
-              <span>Flow Field Type</span>
+              <span>{t('flowFieldType')}</span>
               <select
                 value={particleRenderSettings.flowFieldType}
                 onChange={(event) =>
@@ -2195,15 +2204,15 @@ export function EditorShell() {
                   })
                 }
               >
-                <option value="none">None</option>
-                <option value="wave">Wave</option>
-                <option value="vortex">Vortex</option>
-                <option value="vortexTurbulence">Vortex + Turbulence</option>
-                <option value="turbulence">Turbulence</option>
+                <option value="none">{labelForOption(locale, 'none')}</option>
+                <option value="wave">{labelForOption(locale, 'wave')}</option>
+                <option value="vortex">{labelForOption(locale, 'vortex')}</option>
+                <option value="vortexTurbulence">{labelForOption(locale, 'vortexTurbulence')}</option>
+                <option value="turbulence">{labelForOption(locale, 'turbulence')}</option>
               </select>
             </label>
             <label className="quality-row">
-              <span>Flow Axis</span>
+              <span>{t('flowAxis')}</span>
               <select
                 value={particleRenderSettings.flowAxis}
                 onChange={(event) =>
@@ -2220,7 +2229,7 @@ export function EditorShell() {
               </select>
             </label>
             <label className="quality-row">
-              <span>Flow Strength / Rotation Speed</span>
+              <span>{uiLabel(locale, 'flowStrengthRotationSpeed')}</span>
               <input
                 type="number"
                 min="-0.15"
@@ -2236,7 +2245,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Flow Speed</span>
+              <span>{t('flowSpeed')}</span>
               <input
                 type="number"
                 min="0"
@@ -2252,7 +2261,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Vortex Strength</span>
+              <span>{t('vortexStrength')}</span>
               <input
                 type="number"
                 min="0"
@@ -2263,7 +2272,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Swirl Scale</span>
+              <span>{t('swirlScale')}</span>
               <input
                 type="number"
                 min="0.1"
@@ -2274,7 +2283,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Axial Strength</span>
+              <span>{t('axialStrength')}</span>
               <input
                 type="number"
                 min="0"
@@ -2285,7 +2294,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Turbulence Strength</span>
+              <span>{t('turbulenceStrength')}</span>
               <input
                 type="number"
                 min="0"
@@ -2296,7 +2305,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Max Offset Clamp</span>
+              <span>{t('maxOffsetClamp')}</span>
               <input
                 type="number"
                 min="0"
@@ -2307,7 +2316,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Flow Debug Mode</span>
+              <span>{t('flowDebugMode')}</span>
               <select
                 value={particleRenderSettings.debugFlowMode}
                 onChange={(event) =>
@@ -2316,13 +2325,13 @@ export function EditorShell() {
                   })
                 }
               >
-                <option value="off">Off</option>
-                <option value="normal">Normal</option>
-                <option value="exaggerated">Exaggerated</option>
+                <option value="off">{labelForOption(locale, 'off')}</option>
+                <option value="normal">{labelForOption(locale, 'normal')}</option>
+                <option value="exaggerated">{labelForOption(locale, 'exaggerated')}</option>
               </select>
             </label>
             <label className="quality-row">
-              <span>Scan Direction</span>
+              <span>{t('scanDirection')}</span>
               <select
                 value={particleRenderSettings.scanDirection}
                 onChange={(event) =>
@@ -2337,7 +2346,7 @@ export function EditorShell() {
               </select>
             </label>
             <label className="quality-row">
-              <span>Scan Width</span>
+              <span>{t('scanWidth')}</span>
               <input
                 type="number"
                 min="0.01"
@@ -2348,7 +2357,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Edge Softness</span>
+              <span>{t('edgeSoftness')}</span>
               <input
                 type="number"
                 min="0.001"
@@ -2359,7 +2368,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Explode Strength</span>
+              <span>{t('explodeStrength')}</span>
               <input
                 type="number"
                 min="0"
@@ -2370,7 +2379,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Turbulence</span>
+              <span>{t('turbulence')}</span>
               <input
                 type="number"
                 min="0"
@@ -2386,56 +2395,56 @@ export function EditorShell() {
                 checked={particleRenderSettings.returnToNormal}
                 onChange={(event) => setParticleRenderSettings({ returnToNormal: event.currentTarget.checked })}
               />
-              <span>Return to normal</span>
+              <span>{t('returnToNormal')}</span>
             </label>
             <dl className="asset-status flow-debug-readout" data-testid="flow-debug-readout">
               <div>
-                <dt>Shader time</dt>
+                <dt>{t('shaderTime')}</dt>
                 <dd>{flowTimeSeconds.toFixed(2)}s</dd>
               </div>
               <div>
-                <dt>Flow strength</dt>
+                <dt>{t('flowStrength')}</dt>
                 <dd>{particleRenderSettings.flowStrength.toFixed(3)}</dd>
               </div>
               <div>
-                <dt>Flow field</dt>
-                <dd>{particleRenderSettings.flowFieldType}</dd>
+                <dt>{t('flowField')}</dt>
+                <dd>{labelForOption(locale, particleRenderSettings.flowFieldType)}</dd>
               </div>
               <div>
-                <dt>Flow axis</dt>
+                <dt>{t('flowAxis')}</dt>
                 <dd>{particleRenderSettings.flowAxis.toUpperCase()}</dd>
               </div>
               <div>
-                <dt>Render style</dt>
-                <dd>{particleRenderSettings.renderStyle}</dd>
+                <dt>{t('renderStyle')}</dt>
+                <dd>{labelForOption(locale, particleRenderSettings.renderStyle)}</dd>
               </div>
               <div>
-                <dt>Flow speed</dt>
+                <dt>{t('flowSpeed')}</dt>
                 <dd>{particleRenderSettings.flowSpeed.toFixed(2)}</dd>
               </div>
               <div>
-                <dt>Flow scale</dt>
+                <dt>{labelForNodeParam(locale, 'flowScale')}</dt>
                 <dd>{particleRenderSettings.flowScale.toFixed(2)}</dd>
               </div>
               <div>
-                <dt>Transition progress</dt>
+                <dt>{t('transitionProgress')}</dt>
                 <dd>{particleRenderSettings.transitionProgress.toFixed(2)}</dd>
               </div>
               <div>
-                <dt>Debug flow mode</dt>
-                <dd>{particleRenderSettings.debugFlowMode}</dd>
+                <dt>{t('flowDebugMode')}</dt>
+                <dd>{labelForOption(locale, particleRenderSettings.debugFlowMode)}</dd>
               </div>
               <div>
-                <dt>Scan</dt>
-                <dd>{particleRenderSettings.scanEnabled ? particleRenderSettings.scanProgress.toFixed(2) : 'off'}</dd>
+                <dt>{t('scan')}</dt>
+                <dd>{particleRenderSettings.scanEnabled ? particleRenderSettings.scanProgress.toFixed(2) : labelForOption(locale, 'off')}</dd>
               </div>
               <div>
-                <dt>Explode</dt>
+                <dt>{t('explode')}</dt>
                 <dd>{particleRenderSettings.explodeProgress.toFixed(2)}</dd>
               </div>
             </dl>
             <label className="quality-row">
-              <span>Opacity</span>
+              <span>{t('opacity')}</span>
               <input
                 type="number"
                 min="0"
@@ -2448,7 +2457,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Color mode</span>
+              <span>{t('colorMode')}</span>
               <select
                 value={particleRenderSettings.colorMode}
                 onChange={(event) =>
@@ -2457,13 +2466,13 @@ export function EditorShell() {
                   })
                 }
               >
-                <option value="sourceColor">Source color</option>
-                <option value="velocity">Velocity</option>
-                <option value="age">Age</option>
+                <option value="sourceColor">{labelForOption(locale, 'sourceColor')}</option>
+                <option value="velocity">{labelForOption(locale, 'velocity')}</option>
+                <option value="age">{labelForOption(locale, 'age')}</option>
               </select>
             </label>
             <label className="quality-row">
-              <span>Blending</span>
+              <span>{labelForNodeParam(locale, 'blending')}</span>
               <select
                 value={particleRenderSettings.blending}
                 onChange={(event) =>
@@ -2472,8 +2481,8 @@ export function EditorShell() {
                   })
                 }
               >
-                <option value="normal">Normal</option>
-                <option value="additive">Additive</option>
+                <option value="normal">{labelForOption(locale, 'normal')}</option>
+                <option value="additive">{labelForOption(locale, 'additive')}</option>
               </select>
             </label>
             <label className="check-row">
@@ -2484,23 +2493,23 @@ export function EditorShell() {
                   setParticleRenderSettings({ depthWrite: event.currentTarget.checked })
                 }
               />
-              <span>Depth write</span>
+              <span>{t('depthWrite')}</span>
             </label>
           </section>
           <section className="viewer-controls" data-testid="hybrid-bridge-controls">
-            <h2>Hybrid Bridge</h2>
+            <h2>{t('hybridBridge')}</h2>
             <dl className="asset-status">
               <div>
-                <dt>Status</dt>
-                <dd>{hybridBridge.status}</dd>
+                <dt>{t('statusLabel')}</dt>
+                <dd>{labelForOption(locale, hybridBridge.status)}</dd>
               </div>
               <div>
-                <dt>Particle state</dt>
-                <dd>{hybridBridge.hasParticleState ? 'bound' : 'none'}</dd>
+                <dt>{t('particleState')}</dt>
+                <dd>{labelForOption(locale, hybridBridge.hasParticleState ? 'bound' : 'none')}</dd>
               </div>
               <div>
-                <dt>Fallback</dt>
-                <dd>{hybridBridge.fallbackMode}</dd>
+                <dt>{uiLabel(locale, 'fallback')}</dt>
+                <dd>{labelForOption(locale, hybridBridge.fallbackMode)}</dd>
               </div>
             </dl>
             {hybridBridge.lastError ? (
@@ -2509,7 +2518,7 @@ export function EditorShell() {
               </p>
             ) : null}
             <label className="quality-row">
-              <span>Effect blend</span>
+              <span>{t('effectBlend')}</span>
               <input
                 type="number"
                 min="0"
@@ -2522,7 +2531,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Scale</span>
+              <span>{t('scaleMultiplier')}</span>
               <input
                 type="number"
                 min="0"
@@ -2535,7 +2544,7 @@ export function EditorShell() {
               />
             </label>
             <label className="quality-row">
-              <span>Opacity</span>
+              <span>{t('opacityMultiplier')}</span>
               <input
                 type="number"
                 min="0"
@@ -2550,9 +2559,9 @@ export function EditorShell() {
             <p className="file-hint">{hybridBridge.message}</p>
             {hybridBridge.blocker ? <p className="file-hint">{hybridBridge.blocker}</p> : null}
             <p className="file-hint">
-              Public API checked: {hybridBridge.publicApiUsed.length > 0 ? hybridBridge.publicApiUsed.join(', ') : 'pending'}
+              {t('publicApis')}: {hybridBridge.publicApiUsed.length > 0 ? hybridBridge.publicApiUsed.join(', ') : labelForOption(locale, 'pending')}
             </p>
-            <p className="file-hint">Fallback hint: switch to Particle mode for GPU state texture rendering.</p>
+            <p className="file-hint">{t('fallbackHint')}</p>
           </section>
           <section className="viewer-controls" data-testid="scene-preset-panel">
             <h2>{t('presetPanel')}</h2>
@@ -2570,11 +2579,11 @@ export function EditorShell() {
                 value={scenePresetType}
                 onChange={(event) => setScenePresetType(event.currentTarget.value as ScenePresetType)}
               >
-                <option value="ui">UI Preset</option>
-                <option value="layout">Layout Preset</option>
-                <option value="render">Render Preset</option>
-                <option value="particle">Particle Preset</option>
-                <option value="full">Full Scene Preset</option>
+                <option value="ui">{labelForScenePresetType(locale, 'ui')}</option>
+                <option value="layout">{labelForScenePresetType(locale, 'layout')}</option>
+                <option value="render">{labelForScenePresetType(locale, 'render')}</option>
+                <option value="particle">{labelForScenePresetType(locale, 'particle')}</option>
+                <option value="full">{labelForScenePresetType(locale, 'full')}</option>
               </select>
             </label>
             <label className="quality-row">
@@ -2587,7 +2596,7 @@ export function EditorShell() {
                 <option value="">{t('noPresets')}</option>
                 {scenePresets.map((preset) => (
                   <option key={preset.id} value={preset.id}>
-                    {preset.name} ({preset.type})
+                    {preset.name} ({labelForScenePresetType(locale, preset.type)})
                   </option>
                 ))}
               </select>
@@ -2633,23 +2642,23 @@ export function EditorShell() {
             <p className="file-hint">{scenePresetStatus}</p>
           </section>
           <section className="viewer-controls" data-testid="pop-graph-runtime">
-            <h2>POP Graph Runtime</h2>
+            <h2>{t('popGraphRuntime')}</h2>
             <dl className="asset-status">
               <div>
-                <dt>Graph</dt>
-                <dd>{popGraph.graphName}</dd>
+                <dt>{uiLabel(locale, 'graph')}</dt>
+                <dd>{labelForGraphPreset(locale, popGraph.graphName)}</dd>
               </div>
               <div>
-                <dt>Compile</dt>
-                <dd>{popGraph.compileStatus}</dd>
+                <dt>{uiLabel(locale, 'compile')}</dt>
+                <dd>{labelForOption(locale, popGraph.compileStatus)}</dd>
               </div>
               <div>
-                <dt>Render</dt>
-                <dd>{popGraph.summary?.renderMode ?? 'none'}</dd>
+                <dt>{uiLabel(locale, 'render')}</dt>
+                <dd>{labelForOption(locale, popGraph.summary?.renderMode ?? 'none')}</dd>
               </div>
               <div>
-                <dt>Source</dt>
-                <dd>{popGraph.summary?.sourceType ?? 'none'}</dd>
+                <dt>{t('source')}</dt>
+                <dd>{labelForOption(locale, popGraph.summary?.sourceType ?? 'none')}</dd>
               </div>
             </dl>
             <div className="preset-list" data-testid="builtin-preset-list">
@@ -2659,7 +2668,7 @@ export function EditorShell() {
                   key={preset.id}
                   onClick={() => applyGraphPreset(preset.graphDocument, preset)}
                 >
-                  {preset.name}
+                  {labelForGraphPreset(locale, preset.name)}
                 </button>
               ))}
             </div>
@@ -2673,7 +2682,7 @@ export function EditorShell() {
                   )
                 }
               >
-                Apply Procedural Graph
+                {t('applyProceduralGraph')}
               </button>
               <button
                 type="button"
@@ -2684,15 +2693,15 @@ export function EditorShell() {
                   )
                 }
               >
-                Apply Loaded Splat Graph
+                {t('applyLoadedSplatGraph')}
               </button>
             </div>
             <div className="button-row two-up">
               <button type="button" onClick={exportGraphPreset}>
-                Export Graph Preset
+                {t('exportGraphPreset')}
               </button>
               <button type="button" onClick={() => importInputRef.current?.click()}>
-                Import Graph Preset
+                {t('importGraphPreset')}
               </button>
             </div>
             <input
@@ -2705,44 +2714,44 @@ export function EditorShell() {
             />
             <dl className="asset-status">
               <div>
-                <dt>Preset</dt>
-                <dd>{lastPresetMetadata?.name ?? 'custom/none'}</dd>
+                <dt>{uiLabel(locale, 'preset')}</dt>
+                <dd>{lastPresetMetadata?.name ? labelForGraphPreset(locale, lastPresetMetadata.name) : labelForOption(locale, 'customNone')}</dd>
               </div>
             </dl>
             <p className="file-hint">{presetStatus}</p>
             <section className="viewer-controls nested-controls" data-testid="project-persistence-controls">
-              <h2>Session Persistence</h2>
+              <h2>{t('sessionPersistence')}</h2>
               <div className="button-row two-up">
                 <button type="button" onClick={restoreLastSession}>
-                  Restore Last Session
+                  {t('restoreLastSession')}
                 </button>
                 <button type="button" onClick={clearSavedSession}>
-                  Clear Saved Session
+                  {t('clearSavedSession')}
                 </button>
               </div>
               <p className="file-hint">{persistenceStatus}</p>
             </section>
             <div className="button-row two-up">
               <button type="button" onClick={compileGraph}>
-                Compile Graph
+                {t('compileGraph')}
               </button>
               <button type="button" onClick={applyGraphPlan}>
-                Compile + Apply
+                {t('compileApply')}
               </button>
             </div>
             {popGraph.summary ? (
               <p className="file-hint">
-                ExecutionPlan: {popGraph.summary.simulation}, render={popGraph.summary.renderMode}
+                {uiLabel(locale, 'executionPlan')}: {labelForOption(locale, popGraph.summary.simulation)}, {uiLabel(locale, 'render')}={labelForOption(locale, popGraph.summary.renderMode)}
               </p>
             ) : null}
             {popGraph.warnings.length > 0 ? (
               <p className="file-hint">
-                Warnings: {popGraph.warnings.map((warning) => warning.message).join('; ')}
+                {t('warnings')}: {popGraph.warnings.map((warning) => warning.message).join('; ')}
               </p>
             ) : null}
             {popGraph.errors.length > 0 ? (
               <p className="asset-error" role="status">
-                Errors: {popGraph.errors.map((error) => error.message).join('; ')}
+                {t('errors')}: {popGraph.errors.map((error) => error.message).join('; ')}
               </p>
             ) : null}
           </section>
@@ -2760,9 +2769,9 @@ export function EditorShell() {
         data-testid="status-bar"
       >
         <div className="status-group">
-          <span className="status-pill">{currentPhase}</span>
-          <span className="status-pill">{activeRenderMode}</span>
-          <span className="status-pill">{particleRenderSettings.renderStyle}</span>
+          <span className="status-pill">{labelForGraphPreset(locale, currentPhase)}</span>
+          <span className="status-pill">{labelForOption(locale, activeRenderMode)}</span>
+          <span className="status-pill">{labelForOption(locale, particleRenderSettings.renderStyle)}</span>
           <span className="status-pill">{isPlaying ? t('playing') : t('paused')}</span>
         </div>
         <PerfHud />
@@ -2779,12 +2788,12 @@ export function EditorShell() {
   );
 }
 
-function formatBounds(bounds: ParticleBounds | null) {
+function formatBounds(bounds: ParticleBounds | null, locale: Locale) {
   if (!bounds) {
-    return 'none';
+    return labelForOption(locale, 'none');
   }
 
-  return `center ${formatVec3(bounds.center)} / size ${formatVec3(bounds.size)} / diag ${bounds.diagonal.toFixed(3)}`;
+  return `${uiLabel(locale, 'center')} ${formatVec3(bounds.center)} / ${uiLabel(locale, 'size')} ${formatVec3(bounds.size)} / ${uiLabel(locale, 'diag')} ${bounds.diagonal.toFixed(3)}`;
 }
 
 function formatVec3(value: readonly [number, number, number]) {

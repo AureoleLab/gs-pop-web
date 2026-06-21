@@ -1,4 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import {
+  labelForNodeParam,
+  labelForNodeType,
+  labelForOption,
+  labelForSceneObject,
+  labelForSceneObjectType,
+  labelForScenePresetType,
+} from '@/app/i18n/labels';
 import { DEFAULT_LOCALE, translate } from '@/app/i18n/locales';
 import {
   DEFAULT_UI_BACKGROUND,
@@ -44,6 +52,22 @@ describe('i18n and UI preferences', () => {
   it('uses pure black as the default UI background', () => {
     expect(loadUiPreferences(createMemoryStorage()).backgroundColor).toBe(DEFAULT_UI_BACKGROUND);
     expect(DEFAULT_UI_BACKGROUND).toBe('#000000');
+  });
+
+  it('translates runtime labels that come from graph and scene state', () => {
+    expect(labelForSceneObject('zh', {
+      id: 'particle-cloud',
+      name: 'Particle Cloud',
+      type: 'Points',
+      visible: true,
+      selectable: true,
+    })).toBe('粒子云');
+    expect(labelForSceneObjectType('zh', 'Points')).toBe('点云');
+    expect(labelForNodeType('zh', 'ProceduralSource')).toBe('程序源');
+    expect(labelForNodeParam('zh', 'transitionProgress')).toBe('转换进度');
+    expect(labelForOption('zh', 'staticModel')).toBe('静态模型');
+    expect(labelForScenePresetType('zh', 'full')).toBe('完整场景预设');
+    expect(labelForNodeType('en', 'ProceduralSource')).toBe('Procedural Source');
   });
 });
 

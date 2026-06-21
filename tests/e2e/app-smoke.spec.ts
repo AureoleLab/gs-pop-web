@@ -20,7 +20,12 @@ test('supports Chinese UI, flexible workspace, background, and scene presets', a
   await expect(page.getByText('渲染视口')).toBeVisible();
   await expect(page.getByText('参数窗口')).toBeVisible();
   await expect(page.getByText('场景集合')).toBeVisible();
-  await expect(page.getByTestId('node-graph-editor')).toContainText('Procedural Source');
+  await expect(page.getByTestId('scene-outliner')).toContainText('粒子云');
+  await expect(page.getByTestId('scene-outliner')).not.toContainText('Particle Cloud');
+  await expect(page.getByTestId('node-graph-editor')).toContainText('程序源');
+  await expect(page.getByTestId('node-graph-editor')).not.toContainText('Procedural Source');
+  await expect(page.getByTestId('splat-viewer-controls')).toContainText('选择 Splat 文件');
+  await expect(page.getByTestId('splat-viewer-controls')).not.toContainText('Choose Splat');
 
   await expect(page.getByTestId('viewport-canvas')).toBeVisible();
   await expect(page.getByTestId('viewport-canvas')).toHaveJSProperty('tagName', 'CANVAS');
@@ -43,10 +48,11 @@ test('supports Chinese UI, flexible workspace, background, and scene presets', a
   await expect(page.locator('.react-flow')).not.toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.getByTestId('viewport-canvas')).not.toHaveCSS('background-color', 'rgb(16, 20, 24)');
 
-  await page.getByLabel('语言').selectOption('en');
+  await page.getByTestId('locale-select').selectOption('en');
   await expect(page.getByText('Node Graph')).toBeVisible();
-  await page.getByLabel('Language').selectOption('zh');
+  await page.getByTestId('locale-select').selectOption('zh');
   await expect(page.getByText('节点编辑区')).toBeVisible();
+  await expect(page.getByTestId('node-graph-editor')).toContainText('程序源');
 
   const viewportBefore = await page.getByTestId('viewport-region').boundingBox();
   const leftResizer = await page.getByTestId('left-workspace-resizer').boundingBox();
@@ -78,7 +84,7 @@ test('supports Chinese UI, flexible workspace, background, and scene presets', a
   await expect(page.getByTestId('scene-preset-panel')).toContainText('Smoke Full Scene');
 
   await page.getByTestId('ui-background-control').locator('input[type="text"]').fill('#000000');
-  await page.getByTestId('scene-preset-select').selectOption({ label: 'Smoke Full Scene (full)' });
+  await page.getByTestId('scene-preset-select').selectOption({ label: 'Smoke Full Scene (完整场景预设)' });
   await page.getByRole('button', { name: '加载预设' }).click();
   await expect(page.locator('.editor-shell')).toHaveCSS('background-color', 'rgb(17, 34, 51)');
 

@@ -16,16 +16,16 @@ test('supports transform gizmo shortcuts and force field helper UI', async ({ pa
   await expect(page.getByTestId('node-graph-editor')).toBeVisible();
 
   await page.keyboard.press('Shift+P');
-  await expect(page.getByTestId('gizmo-mode-readout')).toContainText('translate');
+  await expect(page.getByTestId('gizmo-mode-readout')).toContainText('位置');
 
   await page.keyboard.press('Shift+R');
-  await expect(page.getByTestId('gizmo-mode-readout')).toContainText('rotate');
+  await expect(page.getByTestId('gizmo-mode-readout')).toContainText('旋转');
 
   await page.keyboard.press('Shift+S');
-  await expect(page.getByTestId('gizmo-mode-readout')).toContainText('scale');
+  await expect(page.getByTestId('gizmo-mode-readout')).toContainText('缩放');
 
   await page.keyboard.press('Shift+S');
-  await expect(page.getByTestId('gizmo-mode-readout')).toContainText('none');
+  await expect(page.getByTestId('gizmo-mode-readout')).toContainText('无');
 
   await page.keyboard.press('Shift+F');
   await expect(page.getByTestId('force-helper-toggle')).toBeChecked();
@@ -35,7 +35,7 @@ test('supports transform gizmo shortcuts and force field helper UI', async ({ pa
   await expect(page.getByTestId('force-field-radius')).toHaveValue('1.35');
 
   await page.keyboard.press('Shift+P');
-  await expect(page.getByTestId('inspector-gizmo-mode')).toContainText('translate');
+  await expect(page.getByTestId('inspector-gizmo-mode')).toContainText('位置');
   const forceXBeforeDrag = Number(await page.getByTestId('force-field-position-x').inputValue());
   const canvasBox = await page.getByTestId('viewport-canvas').boundingBox();
   expect(canvasBox).not.toBeNull();
@@ -58,7 +58,7 @@ test('supports transform gizmo shortcuts and force field helper UI', async ({ pa
   await expect(page.getByTestId('force-field-position-x')).toHaveValue('2');
 
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('gizmo-mode-readout')).toContainText('none');
+  await expect(page.getByTestId('gizmo-mode-readout')).toContainText('无');
 
   await page.keyboard.press('Shift+F');
   await expect(page.getByTestId('force-helper-toggle')).not.toBeChecked();
