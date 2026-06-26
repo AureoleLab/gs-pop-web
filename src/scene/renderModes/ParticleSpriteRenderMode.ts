@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import type { ParticleSimulationController } from '@/pop/gpu/ParticleSimulationController';
 import type { RenderMode, RenderModeLifecycleContext } from '@/scene/renderModes/RenderMode';
+import {
+  MAX_RENDER_DOMAINS,
+  evaluateRenderDomains,
+  renderDomainToMatrix,
+  sortRenderDomainsForShader,
+  type RenderDomainState,
+} from '@/scene/renderDomains';
 
 export class ParticleSpriteRenderMode implements RenderMode {
   readonly id = 'particle';
@@ -74,6 +81,10 @@ export class ParticleSpriteRenderMode implements RenderMode {
     applyParticleSpriteMaterialSettings(this.material, this.settings);
     applyGaussianEllipsoidMaterialSettings(this.gaussianMaterial, this.settings);
     applyParticleSpriteObjectVisibility(this.pointCloud, this.gaussianEllipsoids, this.settings.renderStyle);
+  }
+
+  setRenderDomains(renderDomains: RenderDomainState) {
+    applyGaussianRenderDomainUniforms(this.gaussianMaterial, renderDomains);
   }
 
   dispose() {
@@ -446,13 +457,24 @@ uniform float ellipsoidSize;
 uniform float splatScale;
 uniform float minRadius;
 uniform float maxRadius;
+uniform float blurSoftness;
+uniform float gaussianFalloff;
 uniform int useSourceOpacity;
 uniform int useSourceScale;
+uniform int domainCount;
+uniform int domainShape[8];
+uniform mat4 domainInverseMatrix[8];
+uniform vec4 domainParamsA[8];
+uniform vec4 domainParamsB[8];
+uniform vec4 domainScale[8];
+uniform vec4 domainColorTint[8];
 attribute vec2 particleUv;
 attribute vec2 unitQuad;
 varying vec4 vColor;
 varying vec2 vLocalUv;
 varying float vRevealMask;
+varying float vDomainBlurSoftness;
+varying float vDomainGaussianFalloff;
 
 vec3 velocityColor(vec3 velocity) {
   float speed = clamp(length(velocity) * 2.5, 0.0, 1.0);
@@ -567,6 +589,34 @@ vec3 exaggeratedExplodeOffset(vec3 position, float seed) {
   return (radial * (1.0 + 0.35 * n1) + swirl * 0.45 * n2) * explodeStrength * envelope * max(boundsDiagonal, 0.0001);
 }
 
+float domainSoftMask(float distanceInside, float softness) {
+  float edge = max(softness, 0.0001);
+  float t = clamp((distanceInside + edge) / (edge * 2.0), 0.0, 1.0);
+  return t * t * (3.0 - 2.0 * t);
+}
+
+float domainShapeMask(int shape, vec3 localPosition, vec3 scale, float softness) {
+  vec3 halfSize = max(abs(scale) * 0.5, vec3(0.0001));
+
+  if (shape == 1) {
+    float normalizedDistance = length(localPosition / halfSize);
+    return domainSoftMask(1.0 - normalizedDistance, softness);
+  }
+
+  if (shape == 2) {
+    float radial = length(localPosition.xz / halfSize.xz);
+    float axial = abs(localPosition.y) / halfSize.y;
+    return min(domainSoftMask(1.0 - radial, softness), domainSoftMask(1.0 - axial, softness));
+  }
+
+  if (shape == 3) {
+    return domainSoftMask(1.0 - abs(localPosition.y) / halfSize.y, softness);
+  }
+
+  float boxDistance = max(max(abs(localPosition.x) / halfSize.x, abs(localPosition.y) / halfSize.y), abs(localPosition.z) / halfSize.z);
+  return domainSoftMask(1.0 - boxDistance, softness);
+}
+
 void main() {
   vec4 positionAge = texture2D(positionTexture, particleUv);
   vec4 sourceColor = texture2D(colorTexture, particleUv);
@@ -578,6 +628,8 @@ void main() {
   float edgeMask = scanEdgeMask(positionAge.xyz);
   vRevealMask = revealMask;
   vLocalUv = unitQuad;
+  vDomainBlurSoftness = blurSoftness;
+  vDomainGaussianFalloff = gaussianFalloff;
 
   if (colorMode == 1) {
     vColor = vec4(velocityColor(velocityLife.xyz), sourceColor.a * opacity * alpha * revealMask);
@@ -589,10 +641,44 @@ void main() {
   }
 
   vec3 renderedPosition = positionAge.xyz + waveNoiseOffset(positionAge.xyz, metadata.x) + exaggeratedExplodeOffset(positionAge.xyz, metadata.x);
+  float domainSplatScale = splatScale;
+  float domainOpacity = 1.0;
+  float domainHidden = 0.0;
+  vec3 domainTint = vec3(1.0);
+
+  for (int domainIndex = 0; domainIndex < 8; domainIndex += 1) {
+    if (domainIndex >= domainCount) {
+      break;
+    }
+
+    vec3 localPosition = (domainInverseMatrix[domainIndex] * vec4(renderedPosition, 1.0)).xyz;
+    float mask = pow(
+      domainShapeMask(domainShape[domainIndex], localPosition, domainScale[domainIndex].xyz, domainParamsA[domainIndex].x),
+      max(domainParamsA[domainIndex].y, 0.0001)
+    );
+
+    if (mask > 0.0) {
+      float nextSplatScale = domainParamsA[domainIndex].z >= 0.0 ? domainParamsA[domainIndex].z : domainSplatScale;
+      float nextOpacity = domainParamsA[domainIndex].w >= 0.0 ? domainParamsA[domainIndex].w : domainOpacity;
+      float nextBlur = domainParamsB[domainIndex].x >= 0.0 ? domainParamsB[domainIndex].x : vDomainBlurSoftness;
+      float nextFalloff = domainParamsB[domainIndex].y >= 0.0 ? domainParamsB[domainIndex].y : vDomainGaussianFalloff;
+      float nextHidden = domainParamsB[domainIndex].z >= 0.5 ? 1.0 : domainHidden;
+      vec3 nextTint = domainColorTint[domainIndex].w > 0.5 ? domainColorTint[domainIndex].rgb : domainTint;
+      domainSplatScale = mix(domainSplatScale, nextSplatScale, mask);
+      domainOpacity = mix(domainOpacity, nextOpacity, mask);
+      vDomainBlurSoftness = mix(vDomainBlurSoftness, nextBlur, mask);
+      vDomainGaussianFalloff = mix(vDomainGaussianFalloff, nextFalloff, mask);
+      domainHidden = mix(domainHidden, nextHidden, mask);
+      domainTint = mix(domainTint, nextTint, mask);
+    }
+  }
+
+  vColor.rgb *= domainTint;
+  vColor.a *= domainOpacity * (1.0 - domainHidden);
   vec4 clipPosition = projectionMatrix * modelViewMatrix * vec4(renderedPosition, 1.0);
   float sourceRadius = clamp(sourceScale.w * 120.0, 0.4, maxRadius);
   float baseRadius = useSourceScale == 1 ? sourceRadius : 4.5;
-  float radiusPixels = clamp(baseRadius * max(ellipsoidSize, 0.0) * max(splatScale, 0.0), minRadius, maxRadius);
+  float radiusPixels = clamp(baseRadius * max(ellipsoidSize, 0.0) * max(domainSplatScale, 0.0), minRadius, maxRadius);
   clipPosition.xy += unitQuad * radiusPixels * 2.0 / max(viewportSize, vec2(1.0)) * clipPosition.w;
   gl_Position = clipPosition;
 }
@@ -609,6 +695,8 @@ uniform int useSourceOpacity;
 varying vec4 vColor;
 varying vec2 vLocalUv;
 varying float vRevealMask;
+varying float vDomainBlurSoftness;
+varying float vDomainGaussianFalloff;
 
 void main() {
   float r2 = dot(vLocalUv, vLocalUv);
@@ -617,7 +705,7 @@ void main() {
     discard;
   }
 
-  float falloff = max(max(blurSoftness, gaussianFalloff), 0.001);
+  float falloff = max(max(vDomainBlurSoftness, vDomainGaussianFalloff), 0.001);
   float sourceAlpha = useSourceOpacity == 1 ? vColor.a : opacity * alpha * vRevealMask;
   float gaussianAlpha = exp(-r2 * falloff) * maxOpacity * sourceAlpha;
 
@@ -799,6 +887,7 @@ export function createGaussianEllipsoidParticleMaterial(
       alphaCutoff: { value: settings.alphaCutoff },
       useSourceOpacity: { value: settings.useSourceOpacity ? 1 : 0 },
       useSourceScale: { value: settings.useSourceScale ? 1 : 0 },
+      ...createGaussianRenderDomainUniforms(),
     },
     transparent: true,
     depthWrite: settings.depthWrite,
@@ -912,6 +1001,69 @@ export function applyGaussianEllipsoidUniformSettings(
   setUniformValue(material, 'useSourceScale', settings.useSourceScale ? 1 : 0);
 }
 
+export function createGaussianRenderDomainUniforms() {
+  return {
+    domainCount: { value: 0 },
+    domainShape: { value: new Array(MAX_RENDER_DOMAINS).fill(0) },
+    domainInverseMatrix: { value: Array.from({ length: MAX_RENDER_DOMAINS }, () => new THREE.Matrix4()) },
+    domainParamsA: { value: Array.from({ length: MAX_RENDER_DOMAINS }, () => new THREE.Vector4(0, 1, -1, -1)) },
+    domainParamsB: { value: Array.from({ length: MAX_RENDER_DOMAINS }, () => new THREE.Vector4(-1, -1, 0, 0)) },
+    domainScale: { value: Array.from({ length: MAX_RENDER_DOMAINS }, () => new THREE.Vector4(1, 1, 1, 0)) },
+    domainColorTint: { value: Array.from({ length: MAX_RENDER_DOMAINS }, () => new THREE.Vector4(1, 1, 1, 0)) },
+  };
+}
+
+export function applyGaussianRenderDomainUniforms(
+  material: THREE.ShaderMaterial,
+  renderDomains: RenderDomainState | null,
+) {
+  const evaluated = renderDomains ? evaluateRenderDomains(renderDomains) : null;
+  const domains = evaluated ? sortRenderDomainsForShader(evaluated.domains) : [];
+  setUniformValue(material, 'domainCount', domains.length);
+
+  const shapes = material.uniforms.domainShape.value as number[];
+  const inverseMatrices = material.uniforms.domainInverseMatrix.value as THREE.Matrix4[];
+  const paramsA = material.uniforms.domainParamsA.value as THREE.Vector4[];
+  const paramsB = material.uniforms.domainParamsB.value as THREE.Vector4[];
+  const scales = material.uniforms.domainScale.value as THREE.Vector4[];
+  const tints = material.uniforms.domainColorTint.value as THREE.Vector4[];
+
+  for (let index = 0; index < MAX_RENDER_DOMAINS; index += 1) {
+    const domain = domains[index];
+    if (!domain) {
+      shapes[index] = 0;
+      inverseMatrices[index].identity();
+      paramsA[index].set(0, 1, -1, -1);
+      paramsB[index].set(-1, -1, 0, 0);
+      scales[index].set(1, 1, 1, 0);
+      tints[index].set(1, 1, 1, 0);
+      continue;
+    }
+
+    shapes[index] = domainShapeToUniform(domain.shape);
+    inverseMatrices[index].copy(renderDomainToMatrix(domain)).invert();
+    paramsA[index].set(
+      Math.max(domain.softness, 0.0001),
+      Math.max(domain.falloff, 0.0001),
+      domain.renderOverride.splatScale ?? -1,
+      domain.renderOverride.opacity ?? -1,
+    );
+    paramsB[index].set(
+      domain.renderOverride.blurSoftness ?? -1,
+      domain.renderOverride.gaussianFalloff ?? -1,
+      domain.renderOverride.hidden ? 1 : 0,
+      0,
+    );
+    scales[index].set(domain.scale.x, domain.scale.y, domain.scale.z, 0);
+    tints[index].set(
+      domain.renderOverride.colorTint?.[0] ?? 1,
+      domain.renderOverride.colorTint?.[1] ?? 1,
+      domain.renderOverride.colorTint?.[2] ?? 1,
+      domain.renderOverride.colorTint ? 1 : 0,
+    );
+  }
+}
+
 function applyParticleSpriteObjectVisibility(
   pointCloud: THREE.Points,
   gaussianEllipsoids: THREE.Mesh,
@@ -1003,6 +1155,19 @@ export function flowAxisToUniform(axis: ParticleFlowAxis) {
       return 1;
     case 'z':
       return 2;
+  }
+}
+
+export function domainShapeToUniform(shape: 'box' | 'sphere' | 'cylinder' | 'planeBand') {
+  switch (shape) {
+    case 'sphere':
+      return 1;
+    case 'cylinder':
+      return 2;
+    case 'planeBand':
+      return 3;
+    case 'box':
+      return 0;
   }
 }
 

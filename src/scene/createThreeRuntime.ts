@@ -45,6 +45,7 @@ import {
   type ViewportTransformUpdate,
 } from '@/scene/ViewportTransformGizmo';
 import type { ViewportEditorState } from '@/interaction/ViewportGizmoState';
+import type { RenderDomainState } from '@/scene/renderDomains';
 
 type FrameStats = {
   fps: number;
@@ -74,6 +75,7 @@ export type ThreeRuntime = {
   setModelTransform: (transform: ModelTransformState) => void;
   setSceneCollection: (collection: SceneCollectionState) => void;
   setViewportEditorState: (state: ViewportEditorState) => void;
+  setRenderDomains: (state: RenderDomainState) => void;
   setHybridRenderSettings: (settings: Partial<HybridSplatRenderSettings>) => void;
   setRenderMode: (mode: RenderModeId) => void;
   useSplatAssetAsParticleSource: (asset: SplatAsset, maxParticles: number) => Promise<void>;
@@ -143,6 +145,7 @@ export function createThreeRuntime({
   let particleSettings: Partial<ParticleSpriteRenderSettings> = {};
   let simulationSettings: Partial<ParticleSimulationSettings> = {};
   let sceneCollection: SceneCollectionState | null = null;
+  let renderDomains: RenderDomainState | null = null;
   let hasSplatAsset = false;
   let particleSimulation = new ParticleSimulationController(
     renderer,
@@ -262,6 +265,11 @@ export function createThreeRuntime({
     },
     setViewportEditorState: (state) => {
       viewportGizmo.setViewportEditor(state);
+    },
+    setRenderDomains: (state) => {
+      renderDomains = state;
+      viewportGizmo.setRenderDomains(state);
+      particleSprites.setRenderDomains(state);
     },
     setHybridRenderSettings: (settings) => {
       hybridRenderMode.setSettings(settings);
@@ -404,6 +412,9 @@ export function createThreeRuntime({
     particleSimulation.setSettings(simulationSettings);
     hybridRenderMode.setParticleSimulation(particleSimulation);
     particleSprites = new ParticleSpriteRenderMode(particleSimulation, particleSettings);
+    if (renderDomains) {
+      particleSprites.setRenderDomains(renderDomains);
+    }
     particleDebug = new ParticleDebugRenderMode(particleSimulation);
     particleDebug.setSettings(particleSettings);
     particleSprites.updateTextures();

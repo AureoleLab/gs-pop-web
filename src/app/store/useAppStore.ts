@@ -57,6 +57,18 @@ import {
   type TransformGizmoMode,
   type ViewportEditorState,
 } from '@/interaction/ViewportGizmoState';
+import {
+  createDefaultRenderDomainState,
+  createGaussianDomainDemoPreset,
+  createRenderDomain,
+  loadRenderDomainState,
+  modelTransformToRenderDomain,
+  saveRenderDomainState,
+  type RenderDomain,
+  type RenderDomainKeyframe,
+  type RenderDomainShape,
+  type RenderDomainState,
+} from '@/scene/renderDomains';
 
 export type AppPhase =
   | 'Phase 0 Bootstrap'
@@ -251,6 +263,7 @@ type AppState = {
   modelTransform: ModelTransformState;
   sceneCollection: SceneCollectionState;
   viewportEditor: ViewportEditorState;
+  renderDomains: RenderDomainState;
   hybridBridge: HybridBridgeDebugState;
   popGraph: PopGraphRuntimeState;
   currentGraphDocument: GraphDocument;
@@ -326,6 +339,17 @@ type AppState = {
     value: number,
   ) => void;
   setViewportEditorState: (state: ViewportEditorState) => void;
+  setRenderDomainState: (state: RenderDomainState) => void;
+  addRenderDomain: (shape: RenderDomainShape) => void;
+  deleteSelectedRenderDomain: () => void;
+  duplicateSelectedRenderDomain: () => void;
+  selectRenderDomain: (id: string | null) => void;
+  updateRenderDomain: (id: string, patch: Partial<RenderDomain>) => void;
+  updateSelectedRenderDomainTransform: (transform: ModelTransformState) => void;
+  addSelectedRenderDomainKeyframe: () => void;
+  deleteSelectedRenderDomainKeyframe: () => void;
+  setRenderDomainTimeline: (timeline: Partial<RenderDomainState['timeline']>) => void;
+  applyGaussianDomainDemoPreset: () => void;
   requestUseLoadedSplatAsParticles: () => void;
   requestResetParticlesToProcedural: () => void;
   setParticleSourceMaxParticles: (maxParticles: number) => void;
@@ -466,6 +490,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     typeof localStorage === 'undefined'
       ? createDefaultViewportEditorState()
       : loadViewportEditorState(),
+  renderDomains:
+    typeof localStorage === 'undefined'
+      ? createDefaultRenderDomainState()
+      : loadRenderDomainState(),
   hybridBridge: {
     effectBlend: 0,
     scaleMultiplier: 1,
@@ -794,6 +822,187 @@ export const useAppStore = create<AppState>((set, get) => ({
         ),
       };
     }),
+  setRenderDomainState: (renderDomains) =>
+    set(() => {
+      persistRenderDomains(renderDomains);
+      return { renderDomains };
+    }),
+  addRenderDomain: (shape) =>
+    set((state) => {
+      const domain = createRenderDomain(shape, state.renderDomains.domains.length);
+      const renderDomains = {
+        ...state.renderDomains,
+        domains: [...state.renderDomains.domains, domain],
+        selectedDomainId: domain.id,
+      };
+      persistRenderDomains(renderDomains);
+      return { renderDomains };
+    }),
+  deleteSelectedRenderDomain: () =>
+    set((state) => {
+      const selectedId = state.renderDomains.selectedDomainId;
+      if (!selectedId) {
+        return state;
+      }
+      const domains = state.renderDomains.domains.filter((domain) => domain.id !== selectedId);
+      const renderDomains = {
+        ...state.renderDomains,
+        domains,
+        selectedDomainId: domains[0]?.id ?? null,
+      };
+      persistRenderDomains(renderDomains);
+      return { renderDomains };
+    }),
+  duplicateSelectedRenderDomain: () =>
+    set((state) => {
+      const selected = state.renderDomains.domains.find((domain) => domain.id === state.renderDomains.selectedDomainId);
+      if (!selected) {
+        return state;
+      }
+      const copy = {
+        ...selected,
+        id: `render-domain-${Date.now()}-copy`,
+        name: `${selected.name} Copy`,
+        position: {
+          ...selected.position,
+          x: selected.position.x + 0.25,
+        },
+      };
+      const renderDomains = {
+        ...state.renderDomains,
+        domains: [...state.renderDomains.domains, copy],
+        selectedDomainId: copy.id,
+      };
+      persistRenderDomains(renderDomains);
+      return { renderDomains };
+    }),
+  selectRenderDomain: (selectedDomainId) =>
+    set((state) => {
+      const renderDomains = {
+        ...state.renderDomains,
+        selectedDomainId,
+      };
+      persistRenderDomains(renderDomains);
+      return { renderDomains };
+    }),
+  updateRenderDomain: (id, patch) =>
+    set((state) => {
+      const renderDomains = {
+        ...state.renderDomains,
+        domains: state.renderDomains.domains.map((domain) =>
+          domain.id === id
+            ? {
+                ...domain,
+                ...patch,
+                renderOverride: patch.renderOverride
+                  ? { ...domain.renderOverride, ...patch.renderOverride }
+                  : domain.renderOverride,
+              }
+            : domain,
+        ),
+      };
+      persistRenderDomains(renderDomains);
+      return { renderDomains };
+    }),
+  updateSelectedRenderDomainTransform: (transform) =>
+    set((state) => {
+      const selectedId = state.renderDomains.selectedDomainId;
+      if (!selectedId) {
+        return state;
+      }
+      const renderDomains = {
+        ...state.renderDomains,
+        domains: state.renderDomains.domains.map((domain) =>
+          domain.id === selectedId ? modelTransformToRenderDomain(domain, transform) : domain,
+        ),
+      };
+      persistRenderDomains(renderDomains);
+      return { renderDomains };
+    }),
+  addSelectedRenderDomainKeyframe: () =>
+    set((state) => {
+      const selectedId = state.renderDomains.selectedDomainId;
+      if (!selectedId) {
+        return state;
+      }
+      const frame = Math.round(state.renderDomains.timeline.currentFrame);
+      const renderDomains = {
+        ...state.renderDomains,
+        domains: state.renderDomains.domains.map((domain) => {
+          if (domain.id !== selectedId) {
+            return domain;
+          }
+          const keyframe: RenderDomainKeyframe = {
+            frame,
+            position: domain.position,
+            rotationDegrees: domain.rotationDegrees,
+            scale: domain.scale,
+            interpolation: state.renderDomains.timeline.interpolation,
+          };
+          return {
+            ...domain,
+            keyframes: [...domain.keyframes.filter((item) => item.frame !== frame), keyframe].sort((a, b) => a.frame - b.frame),
+          };
+        }),
+      };
+      persistRenderDomains(renderDomains);
+      return { renderDomains };
+    }),
+  deleteSelectedRenderDomainKeyframe: () =>
+    set((state) => {
+      const selectedId = state.renderDomains.selectedDomainId;
+      if (!selectedId) {
+        return state;
+      }
+      const frame = Math.round(state.renderDomains.timeline.currentFrame);
+      const renderDomains = {
+        ...state.renderDomains,
+        domains: state.renderDomains.domains.map((domain) =>
+          domain.id === selectedId
+            ? { ...domain, keyframes: domain.keyframes.filter((item) => item.frame !== frame) }
+            : domain,
+        ),
+      };
+      persistRenderDomains(renderDomains);
+      return { renderDomains };
+    }),
+  setRenderDomainTimeline: (timeline) =>
+    set((state) => {
+      const renderDomains = {
+        ...state.renderDomains,
+        timeline: {
+          ...state.renderDomains.timeline,
+          ...timeline,
+          currentFrame: Math.max(0, timeline.currentFrame ?? state.renderDomains.timeline.currentFrame),
+        },
+      };
+      persistRenderDomains(renderDomains);
+      return { renderDomains };
+    }),
+  applyGaussianDomainDemoPreset: () =>
+    set(() => {
+      const preset = createGaussianDomainDemoPreset();
+      const renderDomains = {
+        schemaVersion: preset.schemaVersion,
+        domains: preset.domains,
+        selectedDomainId: preset.selectedDomainId,
+        helperVisible: preset.helperVisible,
+        timeline: preset.timeline,
+      };
+      persistRenderDomains(renderDomains);
+      return {
+        activeRenderMode: 'particle',
+        particleRenderSettings: {
+          ...useAppStore.getState().particleRenderSettings,
+          renderStyle: 'gaussianEllipsoid',
+          flowStrength: 0,
+          flowFieldType: 'none',
+          debugFlowMode: 'off',
+          transitionProgress: 1,
+        },
+        renderDomains,
+      };
+    }),
   requestUseLoadedSplatAsParticles: () =>
     set((state) => ({
       particleSource: {
@@ -981,4 +1190,12 @@ function persistViewportEditor(viewportEditor: ViewportEditorState) {
   }
 
   saveViewportEditorState(viewportEditor);
+}
+
+function persistRenderDomains(renderDomains: RenderDomainState) {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+
+  saveRenderDomainState(renderDomains);
 }

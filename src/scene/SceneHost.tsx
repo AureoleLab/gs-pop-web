@@ -47,6 +47,11 @@ export function SceneHost() {
           return;
         }
 
+        if (update.target === 'render-domain') {
+          store.updateSelectedRenderDomainTransform(update.transform);
+          return;
+        }
+
         store.setModelTransform(update.transform);
       },
     });
@@ -58,6 +63,7 @@ export function SceneHost() {
     runtime.setModelTransform(useAppStore.getState().modelTransform);
     runtime.setSceneCollection(useAppStore.getState().sceneCollection);
     runtime.setViewportEditorState(useAppStore.getState().viewportEditor);
+    runtime.setRenderDomains(useAppStore.getState().renderDomains);
     runtime.setHybridRenderSettings(useAppStore.getState().hybridBridge);
     runtime.setRenderMode(useAppStore.getState().activeRenderMode);
 
@@ -114,6 +120,10 @@ export function SceneHost() {
 
       if (state.viewportEditor !== previousState.viewportEditor) {
         runtime.setViewportEditorState(state.viewportEditor);
+      }
+
+      if (state.renderDomains !== previousState.renderDomains) {
+        runtime.setRenderDomains(state.renderDomains);
       }
 
       if (

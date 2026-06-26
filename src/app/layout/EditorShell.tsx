@@ -44,6 +44,12 @@ import {
 import type { Vec3State } from '@/scene/sceneControls';
 import type { ForceFieldType } from '@/interaction/ViewportGizmoState';
 import {
+  parseRenderDomainPreset,
+  serializeRenderDomainPreset,
+  type RenderDomain,
+  type RenderDomainShape,
+} from '@/scene/renderDomains';
+import {
   createBackToGsRenderSettings,
   createConvertToParticlesRenderSettings,
 } from '@/scene/transitions/GsParticleTransitionController';
@@ -112,6 +118,7 @@ export function EditorShell() {
   const modelTransform = useAppStore((state) => state.modelTransform);
   const sceneCollection = useAppStore((state) => state.sceneCollection);
   const viewportEditor = useAppStore((state) => state.viewportEditor);
+  const renderDomains = useAppStore((state) => state.renderDomains);
   const hybridBridge = useAppStore((state) => state.hybridBridge);
   const popGraph = useAppStore((state) => state.popGraph);
   const currentGraphDocument = useAppStore((state) => state.currentGraphDocument);
@@ -152,6 +159,16 @@ export function EditorShell() {
   const setForceFieldType = useAppStore((state) => state.setForceFieldType);
   const updateForceFieldTransformVector = useAppStore((state) => state.updateForceFieldTransformVector);
   const setViewportEditorState = useAppStore((state) => state.setViewportEditorState);
+  const setRenderDomainState = useAppStore((state) => state.setRenderDomainState);
+  const addRenderDomain = useAppStore((state) => state.addRenderDomain);
+  const deleteSelectedRenderDomain = useAppStore((state) => state.deleteSelectedRenderDomain);
+  const duplicateSelectedRenderDomain = useAppStore((state) => state.duplicateSelectedRenderDomain);
+  const selectRenderDomain = useAppStore((state) => state.selectRenderDomain);
+  const updateRenderDomain = useAppStore((state) => state.updateRenderDomain);
+  const addSelectedRenderDomainKeyframe = useAppStore((state) => state.addSelectedRenderDomainKeyframe);
+  const deleteSelectedRenderDomainKeyframe = useAppStore((state) => state.deleteSelectedRenderDomainKeyframe);
+  const setRenderDomainTimeline = useAppStore((state) => state.setRenderDomainTimeline);
+  const applyGaussianDomainDemoPreset = useAppStore((state) => state.applyGaussianDomainDemoPreset);
   const requestUseLoadedSplatAsParticles = useAppStore((state) => state.requestUseLoadedSplatAsParticles);
   const requestResetParticlesToProcedural = useAppStore((state) => state.requestResetParticlesToProcedural);
   const setParticleSourceMaxParticles = useAppStore((state) => state.setParticleSourceMaxParticles);
@@ -182,6 +199,7 @@ export function EditorShell() {
   const [scenePresetType, setScenePresetType] = useState<ScenePresetType>('full');
   const [scenePresetStatus, setScenePresetStatus] = useState('Preset panel is ready.');
   const scenePresetImportInputRef = useRef<HTMLInputElement | null>(null);
+  const renderDomainImportInputRef = useRef<HTMLInputElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const lastAutosavePayloadRef = useRef('');
   const scanAnimationRef = useRef(0);
@@ -199,6 +217,9 @@ export function EditorShell() {
   const nodeRegistry = createDefaultNodeRegistry();
   const selectedGraphNode = currentGraphDocument.nodes.find((node) => node.id === selectedNodeId) ?? null;
   const selectedNodeDefinition = selectedGraphNode ? nodeRegistry.get(selectedGraphNode.type) : undefined;
+  const selectedRenderDomain = renderDomains.domains.find((domain) => domain.id === renderDomains.selectedDomainId) ?? null;
+  const renderDomainEnabledForMode =
+    activeRenderMode === 'particle' && particleRenderSettings.renderStyle === 'gaussianEllipsoid';
   const locale = uiPreferences.locale;
   const t = (key: MessageKey) => translate(locale, key);
 
@@ -218,6 +239,19 @@ export function EditorShell() {
   useEffect(() => {
     saveScenePresets(scenePresets);
   }, [scenePresets]);
+
+  useEffect(() => {
+    if (!renderDomains.timeline.isPlaying) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      const current = useAppStore.getState().renderDomains.timeline.currentFrame;
+      setRenderDomainTimeline({ currentFrame: (current + 1) % 121 });
+    }, 100);
+
+    return () => window.clearInterval(timer);
+  }, [renderDomains.timeline.isPlaying, setRenderDomainTimeline]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -388,6 +422,7 @@ export function EditorShell() {
           modelTransform: state.modelTransform,
           sceneCollection: state.sceneCollection,
           viewportEditor: state.viewportEditor,
+          renderDomains: state.renderDomains,
           navigation: state.navigation,
           lastPreset: state.lastPresetMetadata,
         };
@@ -553,6 +588,9 @@ export function EditorShell() {
       }
       if (snapshot.viewportEditor) {
         setViewportEditorState(snapshot.viewportEditor);
+      }
+      if (snapshot.renderDomains) {
+        setRenderDomainState(snapshot.renderDomains);
       }
       if (snapshot.navigation) {
         setNavigation(snapshot.navigation);
@@ -972,6 +1010,7 @@ export function EditorShell() {
       modelTransform: type === 'full' ? modelTransform : undefined,
       sceneCollection: type === 'full' ? sceneCollection : undefined,
       viewportEditor: type === 'full' || type === 'layout' ? viewportEditor : undefined,
+      renderDomains: type === 'full' || type === 'render' ? renderDomains : undefined,
     });
   };
 
@@ -1034,6 +1073,10 @@ export function EditorShell() {
 
     if (preset.viewportEditor) {
       setViewportEditorState(preset.viewportEditor);
+    }
+
+    if (preset.renderDomains) {
+      setRenderDomainState(preset.renderDomains);
     }
 
     setActiveScenePresetId(preset.id);
@@ -1102,6 +1145,64 @@ export function EditorShell() {
     setScenePresets((presets) => upsertScenePreset(presets, preset));
     applyScenePreset(preset);
     setScenePresetStatus('Default preset restored.');
+  };
+
+  const exportRenderDomainPreset = () => {
+    const blob = new Blob([serializeRenderDomainPreset(renderDomains, 'Render Domain Preset')], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'render-domain-preset.json';
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importRenderDomainPreset = async (file: File | undefined) => {
+    if (!file) {
+      return;
+    }
+
+    try {
+      setRenderDomainState(parseRenderDomainPreset(await file.text()));
+    } catch {
+      setRenderDomainState(renderDomains);
+    }
+  };
+
+  const updateSelectedRenderDomain = (patch: Partial<RenderDomain>) => {
+    if (selectedRenderDomain) {
+      updateRenderDomain(selectedRenderDomain.id, patch);
+    }
+  };
+
+  const updateSelectedDomainVec3 = (
+    key: 'position' | 'rotationDegrees' | 'scale',
+    axis: keyof Vec3State,
+    value: number,
+  ) => {
+    if (!selectedRenderDomain) {
+      return;
+    }
+    updateRenderDomain(selectedRenderDomain.id, {
+      [key]: {
+        ...selectedRenderDomain[key],
+        [axis]: value,
+      },
+    } as Partial<RenderDomain>);
+  };
+
+  const updateSelectedDomainOverride = (patch: RenderDomain['renderOverride']) => {
+    if (!selectedRenderDomain) {
+      return;
+    }
+    updateRenderDomain(selectedRenderDomain.id, {
+      renderOverride: {
+        ...selectedRenderDomain.renderOverride,
+        ...patch,
+      },
+    });
   };
 
   const shellStyle = {
@@ -1198,6 +1299,33 @@ export function EditorShell() {
                     />
                     <span>{labelForSceneObject(locale, object)}</span>
                     <small>{labelForSceneObjectType(locale, object.type)}</small>
+                  </button>
+                ))}
+              </div>
+              <div className="outliner-list render-domain-outliner" data-testid="render-domain-outliner">
+                <strong>Render Domains</strong>
+                {renderDomains.domains.length === 0 ? (
+                  <p className="file-hint">No Render Domains.</p>
+                ) : null}
+                {renderDomains.domains.map((domain) => (
+                  <button
+                    type="button"
+                    className={`outliner-row ${renderDomains.selectedDomainId === domain.id ? 'is-selected' : ''}`}
+                    key={domain.id}
+                    onClick={() => selectRenderDomain(domain.id)}
+                    data-testid={`render-domain-outliner-${domain.shape}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={domain.visible}
+                      onChange={(event) => {
+                        event.stopPropagation();
+                        updateRenderDomain(domain.id, { visible: event.currentTarget.checked });
+                      }}
+                      onClick={(event) => event.stopPropagation()}
+                    />
+                    <span>{domain.name}</span>
+                    <small>{domain.shape} L{domain.layer} P{domain.priority}</small>
                   </button>
                 ))}
               </div>
@@ -1338,6 +1466,265 @@ export function EditorShell() {
               />
               <span>{uiLabel(locale, 'forceFieldShortcut')}</span>
             </label>
+          </section>
+          <section className="viewer-controls" data-testid="render-domain-panel">
+            <h2>Render Domains</h2>
+            {!renderDomainEnabledForMode ? (
+              <p className="asset-error" role="status" data-testid="render-domain-disabled-hint">
+                Render Domain only works in Gaussian Ellipsoid mode.
+              </p>
+            ) : null}
+            <div className="button-row two-up">
+              <button type="button" onClick={() => addRenderDomain('box')} data-testid="add-box-domain">
+                Box Domain
+              </button>
+              <button type="button" onClick={() => addRenderDomain('sphere')} data-testid="add-sphere-domain">
+                Sphere Domain
+              </button>
+              <button type="button" onClick={() => addRenderDomain('cylinder')} data-testid="add-cylinder-domain">
+                Cylinder Domain
+              </button>
+              <button type="button" onClick={() => addRenderDomain('planeBand')} data-testid="add-plane-band-domain">
+                PlaneBand Domain
+              </button>
+            </div>
+            <div className="button-row two-up">
+              <button type="button" onClick={duplicateSelectedRenderDomain} disabled={!selectedRenderDomain}>
+                Duplicate
+              </button>
+              <button type="button" onClick={deleteSelectedRenderDomain} disabled={!selectedRenderDomain}>
+                Delete
+              </button>
+            </div>
+            <div className="button-row two-up">
+              <button type="button" onClick={applyGaussianDomainDemoPreset} data-testid="apply-gaussian-domain-demo">
+                Gaussian Domain Demo
+              </button>
+              <button type="button" onClick={() => setRenderDomainState({ ...renderDomains, helperVisible: !renderDomains.helperVisible })}>
+                {renderDomains.helperVisible ? 'Hide Helpers' : 'Show Helpers'}
+              </button>
+            </div>
+            <div className="button-row two-up">
+              <button type="button" onClick={exportRenderDomainPreset}>
+                Export Domain JSON
+              </button>
+              <button type="button" onClick={() => renderDomainImportInputRef.current?.click()}>
+                Import Domain JSON
+              </button>
+            </div>
+            <input
+              ref={renderDomainImportInputRef}
+              className="hidden-input"
+              type="file"
+              accept="application/json,.json"
+              onChange={(event) => importRenderDomainPreset(event.currentTarget.files?.[0])}
+            />
+            {selectedRenderDomain ? (
+              <div data-testid="selected-render-domain-controls">
+                <label className="quality-row">
+                  <span>Name</span>
+                  <input
+                    type="text"
+                    value={selectedRenderDomain.name}
+                    onChange={(event) => updateSelectedRenderDomain({ name: event.currentTarget.value })}
+                    data-testid="domain-name-input"
+                  />
+                </label>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={selectedRenderDomain.enabled}
+                    onChange={(event) => updateSelectedRenderDomain({ enabled: event.currentTarget.checked })}
+                  />
+                  <span>Enabled</span>
+                </label>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={selectedRenderDomain.locked}
+                    onChange={(event) => updateSelectedRenderDomain({ locked: event.currentTarget.checked })}
+                  />
+                  <span>Locked</span>
+                </label>
+                <label className="quality-row">
+                  <span>Shape</span>
+                  <select
+                    value={selectedRenderDomain.shape}
+                    onChange={(event) => updateSelectedRenderDomain({ shape: event.currentTarget.value as RenderDomainShape })}
+                    data-testid="domain-shape-select"
+                  >
+                    <option value="box">Box</option>
+                    <option value="sphere">Sphere</option>
+                    <option value="cylinder">Cylinder</option>
+                    <option value="planeBand">PlaneBand</option>
+                  </select>
+                </label>
+                <label className="quality-row">
+                  <span>Parent</span>
+                  <select
+                    value={selectedRenderDomain.parentId ?? ''}
+                    onChange={(event) => updateSelectedRenderDomain({ parentId: event.currentTarget.value || null })}
+                  >
+                    <option value="">None</option>
+                    {renderDomains.domains.filter((domain) => domain.id !== selectedRenderDomain.id).map((domain) => (
+                      <option key={domain.id} value={domain.id}>{domain.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="quality-row">
+                  <span>Layer</span>
+                  <input
+                    type="number"
+                    value={selectedRenderDomain.layer}
+                    onChange={(event) => updateSelectedRenderDomain({ layer: Number(event.currentTarget.value) })}
+                    data-testid="domain-layer-input"
+                  />
+                </label>
+                <label className="quality-row">
+                  <span>Priority</span>
+                  <input
+                    type="number"
+                    value={selectedRenderDomain.priority}
+                    onChange={(event) => updateSelectedRenderDomain({ priority: Number(event.currentTarget.value) })}
+                    data-testid="domain-priority-input"
+                  />
+                </label>
+                <label className="quality-row">
+                  <span>Softness</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={selectedRenderDomain.softness}
+                    onChange={(event) => updateSelectedRenderDomain({ softness: Number(event.currentTarget.value) })}
+                    data-testid="domain-softness-input"
+                  />
+                </label>
+                <label className="quality-row">
+                  <span>Falloff</span>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.05"
+                    value={selectedRenderDomain.falloff}
+                    onChange={(event) => updateSelectedRenderDomain({ falloff: Number(event.currentTarget.value) })}
+                  />
+                </label>
+                {renderDomainVec3Inputs('Position', 'position', selectedRenderDomain.position, updateSelectedDomainVec3)}
+                {renderDomainVec3Inputs('Rotation', 'rotationDegrees', selectedRenderDomain.rotationDegrees, updateSelectedDomainVec3)}
+                {renderDomainVec3Inputs('Scale', 'scale', selectedRenderDomain.scale, updateSelectedDomainVec3)}
+                <label className="quality-row">
+                  <span>Splat Scale</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.05"
+                    value={selectedRenderDomain.renderOverride.splatScale ?? ''}
+                    onChange={(event) => updateSelectedDomainOverride({ splatScale: Number(event.currentTarget.value) })}
+                    data-testid="domain-splat-scale-input"
+                  />
+                </label>
+                <label className="quality-row">
+                  <span>Opacity</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={selectedRenderDomain.renderOverride.opacity ?? ''}
+                    onChange={(event) => updateSelectedDomainOverride({ opacity: Number(event.currentTarget.value) })}
+                    data-testid="domain-opacity-input"
+                  />
+                </label>
+                <label className="quality-row">
+                  <span>Blur Softness</span>
+                  <input
+                    type="number"
+                    min="0.001"
+                    step="0.1"
+                    value={selectedRenderDomain.renderOverride.blurSoftness ?? ''}
+                    onChange={(event) => updateSelectedDomainOverride({ blurSoftness: Number(event.currentTarget.value) })}
+                  />
+                </label>
+                <label className="quality-row">
+                  <span>Gaussian Falloff</span>
+                  <input
+                    type="number"
+                    min="0.001"
+                    step="0.1"
+                    value={selectedRenderDomain.renderOverride.gaussianFalloff ?? ''}
+                    onChange={(event) => updateSelectedDomainOverride({ gaussianFalloff: Number(event.currentTarget.value) })}
+                    data-testid="domain-gaussian-falloff-input"
+                  />
+                </label>
+                <label className="quality-row">
+                  <span>Color Tint</span>
+                  <input
+                    type="color"
+                    value={rgbToHex(selectedRenderDomain.renderOverride.colorTint ?? [1, 1, 1])}
+                    onChange={(event) => updateSelectedDomainOverride({ colorTint: hexToDomainRgb(event.currentTarget.value) })}
+                    data-testid="domain-color-tint-input"
+                  />
+                </label>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={selectedRenderDomain.renderOverride.hidden ?? false}
+                    onChange={(event) => updateSelectedDomainOverride({ hidden: event.currentTarget.checked })}
+                  />
+                  <span>Hidden / Visibility Override</span>
+                </label>
+                <label className="quality-row">
+                  <span>Current Frame</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={renderDomains.timeline.currentFrame}
+                    onChange={(event) => setRenderDomainTimeline({ currentFrame: Number(event.currentTarget.value) })}
+                    data-testid="domain-current-frame-input"
+                  />
+                </label>
+                <label className="quality-row">
+                  <span>Interpolation</span>
+                  <select
+                    value={renderDomains.timeline.interpolation}
+                    onChange={(event) => setRenderDomainTimeline({ interpolation: event.currentTarget.value as typeof renderDomains.timeline.interpolation })}
+                    data-testid="domain-interpolation-select"
+                  >
+                    <option value="step">Step</option>
+                    <option value="linear">Linear</option>
+                    <option value="smooth">Smooth</option>
+                  </select>
+                </label>
+                <div className="button-row two-up">
+                  <button type="button" onClick={addSelectedRenderDomainKeyframe} data-testid="add-domain-keyframe">
+                    Add Keyframe
+                  </button>
+                  <button type="button" onClick={deleteSelectedRenderDomainKeyframe} data-testid="delete-domain-keyframe">
+                    Delete Keyframe
+                  </button>
+                  <button type="button" onClick={() => setRenderDomainTimeline({ currentFrame: previousDomainKeyframeFrame(selectedRenderDomain, renderDomains.timeline.currentFrame) })}>
+                    Previous
+                  </button>
+                  <button type="button" onClick={() => setRenderDomainTimeline({ currentFrame: nextDomainKeyframeFrame(selectedRenderDomain, renderDomains.timeline.currentFrame) })}>
+                    Next
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRenderDomainTimeline({ isPlaying: !renderDomains.timeline.isPlaying })}
+                  data-testid="domain-playback-toggle"
+                >
+                  {renderDomains.timeline.isPlaying ? 'Pause Playback' : 'Play Timeline'}
+                </button>
+                <p className="file-hint" data-testid="domain-keyframe-count">
+                  Keyframes: {selectedRenderDomain.keyframes.length}
+                </p>
+              </div>
+            ) : (
+              <p className="file-hint">Create or select a Render Domain.</p>
+            )}
           </section>
           <section className="viewer-controls" data-testid="force-field-controls">
             <h2>{t('forceFieldHelper')}</h2>
@@ -1490,6 +1877,7 @@ export function EditorShell() {
           <label className="quality-row" data-testid="render-mode-switch">
             <span>{t('renderMode')}</span>
             <select
+              data-testid="render-mode-select"
               value={activeRenderMode}
               onChange={(event) => setActiveRenderMode(event.currentTarget.value as typeof activeRenderMode)}
             >
@@ -2055,6 +2443,7 @@ export function EditorShell() {
             <label className="quality-row">
               <span>{t('renderStyle')}</span>
               <select
+                data-testid="render-style-select"
                 value={particleRenderSettings.renderStyle}
                 onChange={(event) =>
                   setParticleRenderSettings({
@@ -2568,6 +2957,7 @@ export function EditorShell() {
             <label className="quality-row">
               <span>{t('presetName')}</span>
               <input
+                data-testid="scene-preset-name-input"
                 type="text"
                 value={scenePresetName}
                 onChange={(event) => setScenePresetName(event.currentTarget.value)}
@@ -2576,6 +2966,7 @@ export function EditorShell() {
             <label className="quality-row">
               <span>{t('presetType')}</span>
               <select
+                data-testid="scene-preset-type-select"
                 value={scenePresetType}
                 onChange={(event) => setScenePresetType(event.currentTarget.value as ScenePresetType)}
               >
@@ -2602,10 +2993,10 @@ export function EditorShell() {
               </select>
             </label>
             <div className="button-row two-up">
-              <button type="button" onClick={saveScenePreset}>
+              <button type="button" onClick={saveScenePreset} data-testid="scene-preset-save-button">
                 {t('savePreset')}
               </button>
-              <button type="button" onClick={loadSelectedScenePreset}>
+              <button type="button" onClick={loadSelectedScenePreset} data-testid="scene-preset-load-button">
                 {t('loadPreset')}
               </button>
             </div>
@@ -2786,6 +3177,62 @@ export function EditorShell() {
       </footer>
     </div>
   );
+}
+
+function renderDomainVec3Inputs(
+  label: string,
+  key: 'position' | 'rotationDegrees' | 'scale',
+  value: Vec3State,
+  onChange: (key: 'position' | 'rotationDegrees' | 'scale', axis: keyof Vec3State, value: number) => void,
+) {
+  return (
+    <fieldset className="vec3-fieldset" data-testid={`domain-${key}-inputs`}>
+      <legend>{label}</legend>
+      {(['x', 'y', 'z'] as const).map((axis) => (
+        <label className="quality-row" key={axis}>
+          <span>{axis.toUpperCase()}</span>
+          <input
+            type="number"
+            step={key === 'rotationDegrees' ? 1 : 0.05}
+            value={value[axis]}
+            onChange={(event) => onChange(key, axis, Number(event.currentTarget.value))}
+            data-testid={`domain-${key}-${axis}`}
+          />
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function previousDomainKeyframeFrame(domain: RenderDomain, frame: number) {
+  const previous = [...domain.keyframes]
+    .map((keyframe) => keyframe.frame)
+    .filter((keyframeFrame) => keyframeFrame < frame)
+    .sort((a, b) => b - a)[0];
+  return previous ?? domain.keyframes[domain.keyframes.length - 1]?.frame ?? frame;
+}
+
+function nextDomainKeyframeFrame(domain: RenderDomain, frame: number) {
+  const next = [...domain.keyframes]
+    .map((keyframe) => keyframe.frame)
+    .filter((keyframeFrame) => keyframeFrame > frame)
+    .sort((a, b) => a - b)[0];
+  return next ?? domain.keyframes[0]?.frame ?? frame;
+}
+
+function rgbToHex(rgb: readonly [number, number, number]) {
+  return `#${rgb
+    .map((channel) => Math.round(Math.min(1, Math.max(0, channel)) * 255).toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+function hexToDomainRgb(hex: string): readonly [number, number, number] {
+  const normalized = normalizeHexColor(hex);
+  return [
+    Number.parseInt(normalized.slice(1, 3), 16) / 255,
+    Number.parseInt(normalized.slice(3, 5), 16) / 255,
+    Number.parseInt(normalized.slice(5, 7), 16) / 255,
+  ];
 }
 
 function formatBounds(bounds: ParticleBounds | null, locale: Locale) {

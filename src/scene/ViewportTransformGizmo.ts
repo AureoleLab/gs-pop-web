@@ -6,9 +6,15 @@ import type {
 } from '@/interaction/ViewportGizmoState';
 import type { CameraControlsController } from '@/scene/cameraControls';
 import type { ModelTransformState, SceneCollectionState } from '@/scene/sceneControls';
+import {
+  renderDomainToModelTransform,
+  type RenderDomain,
+  type RenderDomainState,
+} from '@/scene/renderDomains';
 
 export type ViewportTransformUpdate = {
-  readonly target: 'model' | 'force-field';
+  readonly target: 'model' | 'force-field' | 'render-domain';
+  readonly domainId?: string;
   readonly transform: ModelTransformState;
 };
 
@@ -26,17 +32,23 @@ export class ViewportTransformGizmo {
   private readonly transformControls: TransformControls;
   private readonly transformControlsHelper: THREE.Object3D;
   private readonly forceFieldVisual = new THREE.Group();
+  private readonly renderDomainRoot = new THREE.Group();
   private viewportEditor: ViewportEditorState | null = null;
   private sceneCollection: SceneCollectionState | null = null;
-  private draggingTarget: 'model' | 'force-field' = 'model';
-  private attachedTarget: 'model' | 'force-field' | null = null;
+  private renderDomains: RenderDomainState | null = null;
+  private readonly renderDomainObjects = new Map<string, THREE.Group>();
+  private draggingTarget: 'model' | 'force-field' | 'render-domain' = 'model';
+  private draggingDomainId: string | null = null;
+  private attachedTarget: 'model' | 'force-field' | 'render-domain' | null = null;
+  private attachedDomainId: string | null = null;
   private attachedMode: 'translate' | 'rotate' | 'scale' | null = null;
 
   constructor(private readonly options: ViewportTransformGizmoOptions) {
     this.forceFieldRoot.name = 'EditorForceFieldRoot';
     this.forceFieldVisual.name = 'EditorForceFieldVisual';
+    this.renderDomainRoot.name = 'RenderDomainHelpers';
     this.forceFieldRoot.add(this.forceFieldVisual);
-    options.scene.add(this.forceFieldRoot);
+    options.scene.add(this.forceFieldRoot, this.renderDomainRoot);
 
     this.transformControls = new TransformControls(options.camera, options.renderer.domElement);
     this.transformControlsHelper = this.transformControls.getHelper();
@@ -68,6 +80,12 @@ export class ViewportTransformGizmo {
     this.updateAttachment();
   }
 
+  setRenderDomains(renderDomains: RenderDomainState) {
+    this.renderDomains = renderDomains;
+    this.rebuildRenderDomainHelpers(renderDomains);
+    this.updateAttachment();
+  }
+
   setModelTransform(transform: ModelTransformState) {
     if (!this.transformControls.dragging || this.draggingTarget !== 'model') {
       applyModelTransform(this.options.modelTarget, transform);
@@ -80,12 +98,15 @@ export class ViewportTransformGizmo {
     this.transformControls.dispose();
     this.options.scene.remove(this.transformControlsHelper);
     this.options.scene.remove(this.forceFieldRoot);
+    this.options.scene.remove(this.renderDomainRoot);
     disposeObject(this.forceFieldRoot);
+    disposeObject(this.renderDomainRoot);
   }
 
   private updateAttachment() {
     const state = this.viewportEditor;
     const selectedId = this.sceneCollection?.selectedObjectId ?? 'particle-cloud';
+    const selectedDomainId = this.renderDomains?.selectedDomainId ?? null;
     const mode = state?.transformMode ?? 'none';
 
     if (!state || mode === 'none' || selectedId === 'camera') {
@@ -93,12 +114,24 @@ export class ViewportTransformGizmo {
         this.transformControls.detach();
       }
       this.attachedTarget = null;
+      this.attachedDomainId = null;
       this.attachedMode = null;
       this.transformControlsHelper.visible = false;
       return;
     }
 
     this.transformControlsHelper.visible = true;
+
+    if (selectedDomainId) {
+      const domainObject = this.renderDomainObjects.get(selectedDomainId);
+      const domain = this.renderDomains?.domains.find((item) => item.id === selectedDomainId);
+      if (domainObject && domain && !domain.locked) {
+        this.draggingTarget = 'render-domain';
+        this.draggingDomainId = selectedDomainId;
+        this.attachTransformControls('render-domain', mode, domainObject);
+        return;
+      }
+    }
 
     if (selectedId === 'force-field') {
       this.draggingTarget = 'force-field';
@@ -111,8 +144,9 @@ export class ViewportTransformGizmo {
   }
 
   private attachTransformControls(
-    target: 'model' | 'force-field',
+    target: 'model' | 'force-field' | 'render-domain',
     mode: 'translate' | 'rotate' | 'scale',
+    explicitObject?: THREE.Object3D,
   ) {
     if (this.transformControls.dragging) {
       return;
@@ -123,12 +157,15 @@ export class ViewportTransformGizmo {
       this.attachedMode = mode;
     }
 
-    if (this.attachedTarget === target) {
+    if (this.attachedTarget === target && this.attachedDomainId === this.draggingDomainId) {
       return;
     }
 
-    this.transformControls.attach(target === 'force-field' ? this.forceFieldRoot : this.options.modelTarget);
+    this.transformControls.attach(
+      explicitObject ?? (target === 'force-field' ? this.forceFieldRoot : this.options.modelTarget),
+    );
     this.attachedTarget = target;
+    this.attachedDomainId = target === 'render-domain' ? this.draggingDomainId : null;
   }
 
   private applyForceFieldState(forceField: ForceFieldState, forceHelperVisible: boolean) {
@@ -141,11 +178,43 @@ export class ViewportTransformGizmo {
   }
 
   private emitTransformUpdate() {
-    const object = this.draggingTarget === 'force-field' ? this.forceFieldRoot : this.options.modelTarget;
+    const object = this.draggingTarget === 'force-field'
+      ? this.forceFieldRoot
+      : this.draggingTarget === 'render-domain' && this.draggingDomainId
+        ? this.renderDomainObjects.get(this.draggingDomainId) ?? this.options.modelTarget
+        : this.options.modelTarget;
     this.options.onTransformUpdate?.({
       target: this.draggingTarget,
+      domainId: this.draggingTarget === 'render-domain' ? this.draggingDomainId ?? undefined : undefined,
       transform: modelTransformFromObject(object),
     });
+  }
+
+  private rebuildRenderDomainHelpers(renderDomains: RenderDomainState) {
+    const activeIds = new Set(renderDomains.domains.map((domain) => domain.id));
+
+    for (const [id, object] of this.renderDomainObjects) {
+      if (!activeIds.has(id)) {
+        this.renderDomainRoot.remove(object);
+        disposeObject(object);
+        this.renderDomainObjects.delete(id);
+      }
+    }
+
+    for (const domain of renderDomains.domains) {
+      let helper = this.renderDomainObjects.get(domain.id);
+      if (!helper) {
+        helper = new THREE.Group();
+        helper.name = `RenderDomain:${domain.name}`;
+        this.renderDomainObjects.set(domain.id, helper);
+        this.renderDomainRoot.add(helper);
+      }
+      if (!this.transformControls.dragging || this.draggingDomainId !== domain.id) {
+        applyModelTransform(helper, renderDomainToModelTransform(domain));
+      }
+      helper.visible = renderDomains.helperVisible && domain.visible;
+      rebuildRenderDomainVisual(helper, domain, renderDomains.selectedDomainId === domain.id);
+    }
   }
 }
 
@@ -241,6 +310,67 @@ function rebuildForceFieldVisual(group: THREE.Group, forceField: ForceFieldState
   const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(circlePoints('y')), rangeMaterial);
   ring.name = 'ForceFieldRangeRing';
   group.add(ring);
+}
+
+function rebuildRenderDomainVisual(group: THREE.Group, domain: RenderDomain, selected: boolean) {
+  const currentShape = group.userData.shape as string | undefined;
+  const currentSelected = Boolean(group.userData.selected);
+
+  if (currentShape === domain.shape && currentSelected === selected) {
+    return;
+  }
+
+  clearGroup(group);
+  group.userData.shape = domain.shape;
+  group.userData.selected = selected;
+  const color = selected ? 0x7de3ff : domain.enabled ? 0xffcc66 : 0x777777;
+  const material = new THREE.LineBasicMaterial({
+    color,
+    transparent: true,
+    opacity: selected ? 1 : 0.72,
+  });
+
+  if (domain.shape === 'sphere') {
+    group.add(
+      new THREE.Line(new THREE.BufferGeometry().setFromPoints(circlePoints('x').map((point) => point.multiplyScalar(0.5))), material),
+      new THREE.Line(new THREE.BufferGeometry().setFromPoints(circlePoints('y').map((point) => point.multiplyScalar(0.5))), material.clone()),
+      new THREE.Line(new THREE.BufferGeometry().setFromPoints(circlePoints('z').map((point) => point.multiplyScalar(0.5))), material.clone()),
+    );
+    return;
+  }
+
+  if (domain.shape === 'cylinder') {
+    const top = circlePoints('y').map((point) => point.multiplyScalar(0.5).add(new THREE.Vector3(0, 0.5, 0)));
+    const bottom = circlePoints('y').map((point) => point.multiplyScalar(0.5).add(new THREE.Vector3(0, -0.5, 0)));
+    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(top), material));
+    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(bottom), material.clone()));
+    for (const x of [-0.5, 0.5]) {
+      for (const z of [-0.5, 0.5]) {
+        group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(x, -0.5, z),
+          new THREE.Vector3(x, 0.5, z),
+        ]), material.clone()));
+      }
+    }
+    return;
+  }
+
+  const y = domain.shape === 'planeBand' ? 0.5 : 0.5;
+  const points = [
+    new THREE.Vector3(-0.5, -y, -0.5), new THREE.Vector3(0.5, -y, -0.5),
+    new THREE.Vector3(0.5, -y, -0.5), new THREE.Vector3(0.5, -y, 0.5),
+    new THREE.Vector3(0.5, -y, 0.5), new THREE.Vector3(-0.5, -y, 0.5),
+    new THREE.Vector3(-0.5, -y, 0.5), new THREE.Vector3(-0.5, -y, -0.5),
+    new THREE.Vector3(-0.5, y, -0.5), new THREE.Vector3(0.5, y, -0.5),
+    new THREE.Vector3(0.5, y, -0.5), new THREE.Vector3(0.5, y, 0.5),
+    new THREE.Vector3(0.5, y, 0.5), new THREE.Vector3(-0.5, y, 0.5),
+    new THREE.Vector3(-0.5, y, 0.5), new THREE.Vector3(-0.5, y, -0.5),
+    new THREE.Vector3(-0.5, -y, -0.5), new THREE.Vector3(-0.5, y, -0.5),
+    new THREE.Vector3(0.5, -y, -0.5), new THREE.Vector3(0.5, y, -0.5),
+    new THREE.Vector3(0.5, -y, 0.5), new THREE.Vector3(0.5, y, 0.5),
+    new THREE.Vector3(-0.5, -y, 0.5), new THREE.Vector3(-0.5, y, 0.5),
+  ];
+  group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), material));
 }
 
 function circlePoints(axis: 'x' | 'y' | 'z') {

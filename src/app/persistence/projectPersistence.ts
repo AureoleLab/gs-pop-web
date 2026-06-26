@@ -8,6 +8,7 @@ import type { ModelTransformState, SceneCollectionState } from '@/scene/sceneCon
 import type { GraphDocument } from '@/pop/graph/GraphDocument';
 import type { GraphPresetMetadata } from '@/pop/graph/presets/GraphPreset';
 import type { ViewportEditorState } from '@/interaction/ViewportGizmoState';
+import type { RenderDomainState } from '@/scene/renderDomains';
 
 export const PROJECT_SNAPSHOT_STORAGE_KEY = 'gs-pop-web.projectSnapshot.v1';
 
@@ -70,6 +71,7 @@ export type ProjectSnapshot = {
   readonly modelTransform: ModelTransformState;
   readonly sceneCollection: SceneCollectionState;
   readonly viewportEditor?: ViewportEditorState;
+  readonly renderDomains?: RenderDomainState;
   readonly navigation?: NavigationSettings;
   readonly lastPreset: GraphPresetMetadata | null;
 };

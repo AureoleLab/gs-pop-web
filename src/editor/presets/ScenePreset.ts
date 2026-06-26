@@ -16,6 +16,11 @@ import {
   normalizeViewportEditorState,
   type ViewportEditorState,
 } from '@/interaction/ViewportGizmoState';
+import {
+  createDefaultRenderDomainState,
+  migrateRenderDomainState,
+  type RenderDomainState,
+} from '@/scene/renderDomains';
 
 export const SCENE_PRESET_SCHEMA_VERSION = 1;
 export const SCENE_PRESETS_STORAGE_KEY = 'gs-pop-web.scenePresets.v1';
@@ -47,6 +52,7 @@ export type ScenePreset = {
   readonly modelTransform?: ModelTransformState;
   readonly sceneCollection?: SceneCollectionState;
   readonly viewportEditor?: ViewportEditorState;
+  readonly renderDomains?: RenderDomainState;
 };
 
 export type ScenePresetDraft = Omit<ScenePreset, 'schemaVersion' | 'id' | 'createdAt' | 'updatedAt'> & {
@@ -117,6 +123,9 @@ export function migrateScenePreset(value: unknown): ScenePreset {
     viewportEditor: isObject(input.viewportEditor)
       ? normalizeViewportEditorState(input.viewportEditor)
       : undefined,
+    renderDomains: isObject(input.renderDomains)
+      ? migrateRenderDomainState(input.renderDomains)
+      : undefined,
   };
 }
 
@@ -144,6 +153,7 @@ export function createDefaultPreset(): ScenePreset {
     modelTransform: createDefaultModelTransform(),
     sceneCollection: createDefaultSceneCollection(),
     viewportEditor: createDefaultViewportEditorState(),
+    renderDomains: createDefaultRenderDomainState(),
   };
 }
 
